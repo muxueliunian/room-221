@@ -1,0 +1,297 @@
+"""小型网格构建器：把基本形体累积到一个物体里，最后生成 Blender 网格。"""
+import math
+import bpy
+import numpy as np
+from mathutils import Matrix, Vector
+
+OBJECTS = []
+COLLIDERS = []
+
+
+def rot(axis, deg):
+    return Matrix.Rotation(math.radians(deg), 4, axis)
+
+
+def at(x, y, z):
+    return Matrix.Translation((x, y, z))
+
+
+class Mesh:
+    """name 用于导出；pivot 是物体原点（以后做动画时的转轴）。"""
+
+    def __init__(self, name, pivot=(0, 0, 0), props=None, atlas="room"):
+        self.name, self.pivot = name, Vector(pivot)
+        self.v, self.f, self.uv, self.m, self.s = [], [], [], [], []
+        self.mats = []
+        self.M = Matrix.Identity(4)
+        self.props = props or {}
+        self.atlas = atlas
+
+    # ---- 底层 ----
+    def add(self, verts, faces, mat, smooth=False, uvs=None):
+        base = len(self.v)
+        if mat not in self.mats:
+            self.mats.append(mat)
+        mi = self.mats.index(mat)
+        flip = self.M.determinant() < 0
+        self.v += [self.M @ Vector(p) for p in verts]
+        for i, f in enumerate(faces):
+            f = list(f)
+            uv = list(uvs[i]) if uvs is not None else None
+            if flip:
+                f.reverse()
+                if uv:
+                    uv.reverse()
+            self.f.append([base + k for k in f])
+            self.uv.append(uv)
+            self.m.append(mi)
+            self.s.append(smooth)
+        return self
+
+    def under(self, M):
+        """返回一个上下文：在 M 变换下添加形体。"""
+        me = self
+
+        class Ctx:
+            def __enter__(s):
+                s.old = me.M.copy()
+                me.M = me.M @ M
+                return me
+
+            def __exit__(s, *a):
+                me.M = s.old
+
+        return Ctx()
+
+    # ---- 形体 ----
+    def box(self, a, b, mat, bevel=0.003):
+        x0, y0, z0 = (min(a[i], b[i]) for i in range(3))
+        x1, y1, z1 = (max(a[i], b[i]) for i in range(3))
+        d = min(bevel, (x1 - x0) * 0.4, (y1 - y0) * 0.4, (z1 - z0) * 0.4)
+        if d <= 0:
+            v = [(x, y, z) for z in (z0, z1) for y in (y0, y1) for x in (x0, x1)]
+            f = [(0, 2, 3, 1), (4, 5, 7, 6), (0, 1, 5, 4), (2, 6, 7, 3), (0, 4, 6, 2), (1, 3, 7, 5)]
+            return self.add(v, f, mat)
+        v, idx = [], {}
+        L, H = (x0, y0, z0), (x1, y1, z1)
+        for sx in (0, 1):
+            for sy in (0, 1):
+                for sz in (0, 1):
+                    s = (sx, sy, sz)
+                    for ax in range(3):
+                        p = [(H if s[i] else L)[i] + (0 if i == ax else (-d if s[i] else d)) for i in range(3)]
+                        idx[s, ax] = len(v)
+                        v.append(p)
+        f = []
+
+        def quad(ids, n):
+            p = [Vector(v[i]) for i in ids]
+            if (p[1] - p[0]).cross(p[2] - p[0]).dot(Vector(n)) < 0:
+                ids = ids[::-1]
+            f.append(ids)
+
+        for ax in range(3):
+            o = [i for i in range(3) if i != ax]
+            for s in (0, 1):
+                ids = []
+                for u, w in ((0, 0), (1, 0), (1, 1), (0, 1)):
+                    k = [0, 0, 0]
+                    k[ax], k[o[0]], k[o[1]] = s, u, w
+                    ids.append(idx[tuple(k), ax])
+                n = [0, 0, 0]
+                n[ax] = 1 if s else -1
+                quad(ids, n)
+            for u in (0, 1):
+                for w in (0, 1):
+                    k0, k1 = [0, 0, 0], [0, 0, 0]
+                    k0[ax], k1[ax] = 0, 1
+                    k0[o[0]] = k1[o[0]] = u
+                    k0[o[1]] = k1[o[1]] = w
+                    k0, k1 = tuple(k0), tuple(k1)
+                    n = [0, 0, 0]
+                    n[o[0]], n[o[1]] = (1 if u else -1), (1 if w else -1)
+                    quad([idx[k0, o[0]], idx[k1, o[0]], idx[k1, o[1]], idx[k0, o[1]]], n)
+        for s in [(a_, b_, c_) for a_ in (0, 1) for b_ in (0, 1) for c_ in (0, 1)]:
+            quad([idx[s, 0], idx[s, 1], idx[s, 2]], [1 if k else -1 for k in s])
+        return self.add(v, f, mat)
+
+    def tube(self, pts, r, mat, seg=8, closed=False, caps=True, r2=None):
+        P = [Vector(p) for p in pts]
+        n = len(P)
+        rings, v = [], []
+        up = None
+        length = 0
+        for i, p in enumerate(P):
+            a = P[(i - 1) % n] if (closed or i > 0) else P[i]
+            b = P[(i + 1) % n] if (closed or i < n - 1) else P[i]
+            t = (b - a).normalized()
+            if up is None:
+                up = t.orthogonal().normalized()
+            up = (up - t * up.dot(t)).normalized()
+            side = t.cross(up)
+            rad = r if r2 is None else r + (r2 - r) * i / (n - 1)
+            rings.append(len(v))
+            for k in range(seg):
+                an = 2 * math.pi * k / seg
+                v.append(p + (up * math.cos(an) + side * math.sin(an)) * rad)
+        f = []
+        for i in range(n if closed else n - 1):
+            a, b = rings[i], rings[(i + 1) % n]
+            for k in range(seg):
+                f.append((a + k, a + (k + 1) % seg, b + (k + 1) % seg, b + k))
+        self.add(v, f, mat, smooth=True)
+        if caps and not closed:
+            self.add(v[:seg], [tuple(range(seg))[::-1]], mat)
+            self.add(v[-seg:], [tuple(range(seg))], mat)
+        return self
+
+    def cyl(self, p0, p1, r, mat, seg=16, r2=None):
+        return self.tube([p0, p1], r, mat, seg, r2=r2)
+
+    def lathe(self, prof, mat, seg=24, center=(0, 0, 0), smooth=True):
+        """prof: [(半径, z)...] 自下而上，外侧朝外。"""
+        v, f = [], []
+        cx, cy, cz = center
+        for r, z in prof:
+            for k in range(seg):
+                a = 2 * math.pi * k / seg
+                v.append((cx + r * math.cos(a), cy + r * math.sin(a), cz + z))
+        for i in range(len(prof) - 1):
+            for k in range(seg):
+                a, b = i * seg, (i + 1) * seg
+                k2 = (k + 1) % seg
+                if prof[i][0] < 1e-6:
+                    f.append((a + k, b + k2, b + k))
+                elif prof[i + 1][0] < 1e-6:
+                    f.append((a + k, a + k2, b + k))
+                else:
+                    f.append((a + k, a + k2, b + k2, b + k))
+        return self.add(v, f, mat, smooth)
+
+    def prism(self, outline, h, mat, bevel=0.0, smooth_side=False):
+        """outline 为 xy 平面逆时针多边形，沿 +z 拉伸 h。"""
+        n = len(outline)
+        o = [Vector((p[0], p[1], 0)) for p in outline]
+        c = sum(o, Vector()) / n
+
+        def ring(z, inset):
+            return [(p.x + (c.x - p.x) / max((c - p).length, 1e-6) * inset,
+                     p.y + (c.y - p.y) / max((c - p).length, 1e-6) * inset, z) for p in o]
+
+        rs = [ring(0, 0), ring(h, 0)] if bevel <= 0 else [ring(0, bevel), ring(bevel, 0), ring(h - bevel, 0), ring(h, bevel)]
+        v = [p for r in rs for p in r]
+        f = []
+        for i in range(len(rs) - 1):
+            for k in range(n):
+                k2 = (k + 1) % n
+                f.append((i * n + k, i * n + k2, (i + 1) * n + k2, (i + 1) * n + k))
+        self.add(v, f, mat, smooth_side)
+        self.add(rs[0], [tuple(range(n))[::-1]], mat)
+        return self.add(rs[-1], [tuple(range(n))], mat)
+
+    def sheet(self, fn, nu, nv, mat, th=0.006, size=(1, 1), back=None):
+        """fn(u,v)->点，u/v ∈[0,1]；做成有厚度的布。size 是展开后的米数，用于贴图。"""
+        P = np.array([[fn(i / nu, j / nv) for i in range(nu + 1)] for j in range(nv + 1)], float)
+        du = np.gradient(P, axis=1)
+        dv = np.gradient(P, axis=0)
+        N = np.cross(du, dv)
+        N /= np.linalg.norm(N, axis=2, keepdims=True) + 1e-9
+        w = nu + 1
+        A = (P + N * th / 2).reshape(-1, 3).tolist()
+        Bk = (P - N * th / 2).reshape(-1, 3).tolist()
+        f, uv = [], []
+        for j in range(nv):
+            for i in range(nu):
+                a = j * w + i
+                f.append((a, a + 1, a + w + 1, a + w))
+                uv.append([((i + di) / nu * size[0], (j + dj) / nv * size[1]) for di, dj in ((0, 0), (1, 0), (1, 1), (0, 1))])
+        self.add(A, f, mat, True, uv)
+        self.add(Bk, [q[::-1] for q in f], back or mat, True, [q[::-1] for q in uv])
+        loop = [i for i in range(w)] + [j * w + nu for j in range(1, nv + 1)] + [nv * w + i for i in range(nu - 1, -1, -1)] + [j * w for j in range(nv - 1, 0, -1)]
+        n = len(loop)
+        v = [A[i] for i in loop] + [Bk[i] for i in loop]
+        return self.add(v, [(k, n + k, n + (k + 1) % n, (k + 1) % n) for k in range(n)], mat, False)
+
+    def pillow(self, size, mat, n=12, p=4.0, noise=0.0, seed=0):
+        """以原点为中心、放平的枕头/软包，size=(x,y,z)。"""
+        rng = np.random.default_rng(seed)
+        ph = rng.uniform(0, 6.28, 6)
+        sx, sy, sz = (s / 2 for s in size)
+
+        def h(u, v):
+            e = max(0, (1 - abs(u) ** p)) * max(0, (1 - abs(v) ** p))
+            w = 1 + noise * (math.sin(5 * u + ph[0]) * math.cos(4 * v + ph[1]) + 0.6 * math.sin(11 * u + 7 * v + ph[2]))
+            return sz * e ** 0.45 * w
+
+        v, w = [], n + 1
+        for sgn in (1, -1):
+            for j in range(w):
+                for i in range(w):
+                    u_, v_ = math.sin((i / n - .5) * math.pi), math.sin((j / n - .5) * math.pi)
+                    v.append((u_ * sx, v_ * sy, sgn * h(u_, v_)))
+        f, uv = [], []
+        for k in (0, 1):
+            for j in range(n):
+                for i in range(n):
+                    a = k * w * w + j * w + i
+                    q = (a, a + 1, a + w + 1, a + w)
+                    t = [((v[c][0] + sx), (v[c][1] + sy)) for c in q]
+                    f.append(q if k == 0 else q[::-1])
+                    uv.append(t if k == 0 else t[::-1])
+        return self.add(v, f, mat, True, uv)
+
+    # ---- 输出 ----
+    def done(self, tex_size):
+        me = bpy.data.meshes.new(self.name)
+        me.from_pydata([v - self.pivot for v in self.v], [], self.f)
+        ob = bpy.data.objects.new(self.name, me)
+        ob.location = self.pivot
+        bpy.context.scene.collection.objects.link(ob)
+        for m in self.mats:
+            me.materials.append(bpy.data.materials[m])
+        me.polygons.foreach_set("material_index", self.m)
+        me.polygons.foreach_set("use_smooth", self.s)
+        layer = me.uv_layers.new(name="UVMap")
+        for poly, uv in zip(me.polygons, self.uv):
+            t = tex_size.get(self.mats[poly.material_index], (1, 1))
+            off = t[2:] if len(t) > 2 else (0, 0)
+            if uv is None:
+                # 按法线方向做平面投影，单位为米
+                p = [Vector(self.v[i]) for i in self.f[poly.index]]
+                n = (p[1] - p[0]).cross(p[2] - p[0])
+                ax = max(range(3), key=lambda i: abs(n[i]))
+                pick = {0: (1, 2), 1: (0, 2), 2: (0, 1)}[ax]
+                uv = [(q[pick[0]], q[pick[1]]) for q in p]
+            for li, c in zip(poly.loop_indices, uv):
+                layer.data[li].uv = ((c[0] - off[0]) / t[0], (c[1] - off[1]) / t[1])
+        me.validate()
+        for k, val in self.props.items():
+            ob[k] = val
+        ob["atlas"] = self.atlas
+        OBJECTS.append(ob)
+        return ob
+
+
+def collide(x0, y0, x1, y1, z0=0.0, z1=2.0, tag="static"):
+    COLLIDERS.append(dict(x0=round(min(x0, x1), 3), y0=round(min(y0, y1), 3), x1=round(max(x0, x1), 3),
+                          y1=round(max(y0, y1), 3), z0=round(z0, 3), z1=round(z1, 3), tag=tag))
+
+
+def arc(c, r, a0, a1, n, plane="xz"):
+    """圆弧点列，角度制。"""
+    out = []
+    for i in range(n + 1):
+        a = math.radians(a0 + (a1 - a0) * i / n)
+        d = {"xz": (math.cos(a), 0, math.sin(a)), "yz": (0, math.cos(a), math.sin(a)), "xy": (math.cos(a), math.sin(a), 0)}[plane]
+        out.append((c[0] + r * d[0], c[1] + r * d[1], c[2] + r * d[2]))
+    return out
+
+
+def rrect(w, h, r, n=4):
+    """圆角矩形轮廓，中心在原点，逆时针。"""
+    out = []
+    for cx, cy, a0 in ((w / 2 - r, h / 2 - r, 0), (-w / 2 + r, h / 2 - r, 90), (-w / 2 + r, -h / 2 + r, 180), (w / 2 - r, -h / 2 + r, 270)):
+        for i in range(n + 1):
+            a = math.radians(a0 + 90 * i / n)
+            out.append((cx + r * math.cos(a), cy + r * math.sin(a)))
+    return out

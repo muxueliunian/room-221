@@ -1,0 +1,71 @@
+{
+  "_说明": "所有尺寸单位为米。坐标：站在房间里面向阳台门，x 向右，y 指向阳台（阳台墙内侧 y=0，房间在 y<0），z 向上。改完后运行 python modeling/build.py 重新生成模型。来源：user=用户给出，photo=由照片推算，guess=照片看不到、按常见做法估计。",
+
+  "bed": {
+    "_来源": "长度 user；宽度 photo（用户记得是 1.2，但照片 1、6、9 推算都约 0.9）",
+    "length": 2.0,
+    "width": 0.9,
+    "lower_rail_top": 0.55,
+    "end_rail": 0.80,
+    "upper_rail_bottom": 1.70,
+    "upper_rail_top": 1.79,
+    "guard_top": 2.07,
+    "post": 0.06,
+    "mattress": 0.08
+  },
+  "ladder": { "_来源": "photo", "foot_out": 0.27, "width": 0.33, "center_from_window": 1.84, "rungs": [0.28, 0.59, 0.91, 1.22, 1.53] },
+
+  "room": {
+    "_来源": "photo（以 0.6 m 地砖为尺）；层高 photo",
+    "aisle_width": 1.52,
+    "aisle_center_x": 0.05,
+    "wall_gap": 0.01,
+    "bunk_to_window_wall": 0.60,
+    "length": 4.85,
+    "height": 2.95,
+    "beam_bottom": 2.45,
+    "beam_depth": 0.08,
+    "wall": 0.12,
+    "floor_tile": 0.6,
+    "floor_tile_offset_y": -0.03,
+    "skirting": 0.10,
+    "dado": 1.18
+  },
+  "balcony_door": { "_来源": "photo", "x0": -0.36, "x1": 0.44, "height": 2.0, "transom_top": 2.62, "bars": [0.70, 1.33], "handle_z": 0.96 },
+  "windows": {
+    "_来源": "photo；被床帘和床挡住的外侧边缘为 guess",
+    "left": { "x0": -1.30, "x1": -0.62 },
+    "right": { "x0": 0.79, "x1": 1.47 },
+    "lower": [1.02, 1.67],
+    "upper": [1.86, 2.60]
+  },
+  "ac": { "_来源": "photo", "x0": -0.95, "x1": -0.07, "z0": 2.65, "z1": 2.92 },
+
+  "passage": {
+    "_来源": "photo；长度约 ±0.1",
+    "west_x": -0.14,
+    "cabinet_front_x": 1.21,
+    "wall_end_x": 0.82,
+    "length": 2.12,
+    "height": 2.45
+  },
+  "entry_door": { "_来源": "photo", "x0": 0.075, "x1": 0.93, "height": 1.95, "transom_top": 2.36, "handle_z": 1.01 },
+  "cabinets": { "_来源": "photo；顶部高度 guess", "open_shelf": 0.38, "split": 1.20, "top": 2.36, "shelves": [0.06, 0.70, 1.20, 1.59, 1.93] },
+
+  "bathroom": {
+    "_来源": "位置 user；厕位宽度 photo；洗手区、门的开向、花洒高度 guess",
+    "cubicle": 0.95,
+    "west_step": 0.16,
+    "door_y0": 1.42,
+    "door_width": 0.64,
+    "door_height": 2.0,
+    "wall_tile": [0.6, 0.3],
+    "floor_tile": 0.3,
+    "shower_z": 2.05
+  },
+  "balcony": { "_来源": "进深、护墙高 photo；向左延伸到哪里 guess", "depth": 1.05, "parapet": 1.03, "dado": 1.05, "solid_from_x": 0.62, "floor_drop": 0.03, "height": 2.75 },
+
+  "loft": { "_来源": "photo", "desk_z": 0.75, "desk_depth": 0.65, "shelf_depth": 0.25, "shelf_top": 1.66, "shelf_boards": [1.21, 1.44] },
+  "lights": { "_来源": "photo（地面反光反推）", "tube_y": [-1.05, -3.85], "tube_length": 1.12 },
+  "fans": { "_来源": "photo", "y": [-1.65, -3.10], "x": 0.05 }
+}

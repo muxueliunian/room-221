@@ -1,0 +1,51 @@
+"""烘焙和预览共用的灯光：日光灯开着 + 阳台方向的天光。"""
+import bpy
+
+
+def setup(L, day=1.0, tubes=1.0):
+    sc = bpy.context.scene
+    w = bpy.data.worlds.new("Sky")
+    sc.world = w
+    w.use_nodes = True
+    bg = next(n for n in w.node_tree.nodes if n.type == "BACKGROUND")
+    bg.inputs["Color"].default_value = (.90, .95, 1.0, 1)
+    bg.inputs["Strength"].default_value = 1.7 * day
+
+    def area(name, loc, size, energy, rot=(0, 0, 0), color=(1, 1, 1)):
+        d = bpy.data.lights.new(name, "AREA")
+        d.shape, d.size, d.size_y = "RECTANGLE", size[0], size[1]
+        d.energy, d.color = energy, color
+        o = bpy.data.objects.new(name, d)
+        o.location, o.rotation_euler = loc, rot
+        sc.collection.objects.link(o)
+        o.visible_camera = False
+        return o
+
+    H = L.H
+    x = L.D["room"]["aisle_center_x"]
+    n = L.D["lights"]["tube_length"]
+    for i, y in enumerate(L.D["lights"]["tube_y"]):
+        area(f"L_tube_{i}", (x, y, H - .075), (n, .05), 34 * tubes, color=(1, .975, .93))
+        area(f"L_tube_up_{i}", (x, y, H - .066), (n, .05), 3 * tubes, (3.14159, 0, 0), (1, .975, .93))
+    area("L_passage", ((L.pw + L.pc) / 2, L.py0 + 1.1, L.ph - .06), (.24, .24), 13 * tubes, color=(1, .985, .96))
+    area("L_bath", ((L.bx0 + L.bx1) / 2 + .05, (L.py0 + L.py1) / 2, L.ph - .02), (.3, .3), 22 * tubes, color=(1, .985, .96))
+
+
+def hide_backdrop():
+    """背景板只给眼睛看，不参与照明，否则会把阳台染绿。"""
+    for o in bpy.data.objects:
+        if o.name == "Backdrop_Trees":
+            o.visible_diffuse = o.visible_glossy = o.visible_shadow = False
+
+
+def cycles(samples):
+    sc = bpy.context.scene
+    sc.render.engine = "CYCLES"
+    c = sc.cycles
+    c.device, c.samples = "CPU", samples
+    c.use_adaptive_sampling = True
+    c.adaptive_threshold = .02
+    c.max_bounces, c.diffuse_bounces, c.glossy_bounces, c.transparent_max_bounces, c.transmission_bounces = 6, 5, 2, 12, 2
+    c.caustics_reflective = c.caustics_refractive = False
+    c.sample_clamp_indirect = 3
+    return sc

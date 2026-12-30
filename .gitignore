@@ -1,0 +1,14 @@
+node_modules/
+dist/
+modeling/.work/
+modeling/.venv/
+__pycache__/
+*.blend
+*.blend1
+*.exr
+# 原始照片和对比图不进仓库（公开仓库）
+/photos/
+/compare/
+*.local
+.DS_Store
+Thumbs.db
