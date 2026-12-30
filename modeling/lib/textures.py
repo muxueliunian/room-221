@@ -234,6 +234,100 @@ def screen():
     return im.filter(ImageFilter.GaussianBlur(1.6))
 
 
+def night():
+    """床帘：自己画的夜空、月亮、山和松林"""
+    w, h = 1304, 800
+    r = np.random.default_rng(88)
+    y = np.linspace(0, 1, h)[:, None, None]
+    a = np.array((112, 112, 128)) * (1 - y) + np.array((70, 76, 100)) * y
+    im = img(np.broadcast_to(a, (h, w, 3)))
+    glow = Image.new("L", (w, h), 0)
+    g = ImageDraw.Draw(glow)
+    moons = [(300, 330, 78), (1010, 300, 92)]
+    for x, yy, q in moons:
+        g.ellipse([x - q * 1.5, yy - q * 1.5, x + q * 1.5, yy + q * 1.5], fill=120)
+    im.paste((190, 192, 204), mask=glow.filter(ImageFilter.GaussianBlur(40)))
+    d = ImageDraw.Draw(im)
+    for _ in range(420):
+        x, yy, q = r.uniform(0, w), r.uniform(0, h * .5), r.choice([.8, 1.1, 1.6, 2.4], p=[.5, .3, .15, .05])
+        d.ellipse([x - q, yy - q, x + q, yy + q], fill=(222, 224, 232))
+    for x, yy, q in moons:
+        d.ellipse([x - q, yy - q, x + q, yy + q], fill=(236, 236, 232))
+    x = np.arange(0, w + 8, 8)
+    for base, amp, c, s in ((.44, .09, (70, 74, 92), 1), (.57, .08, (50, 56, 78), 2), (.70, .05, (36, 44, 68), 3)):
+        t = x / w * 2 * math.pi
+        yy = h * (base + amp * (np.sin(t * (s + 1) + s * 2.1) * .6 + np.sin(t * (s + 3) + s) * .4))
+        d.polygon([(0, h), *zip(x, yy), (w, h)], fill=c)
+    for row, (c, y0, s0, n) in enumerate((((92, 104, 132), .80, 95, 34), ((58, 70, 100), .92, 135, 30), ((20, 26, 44), 1.02, 160, 26))):
+        for i in range(n):
+            cx, by, s = (i + r.uniform(-.4, .4)) * w / n, h * y0 + r.uniform(-18, 18), s0 * r.uniform(.6, 1.2)
+            for k in range(6):
+                q = (k + 1) / 6
+                d.polygon([(cx, by - s + s * q * .72 - s * .12), (cx - s * .27 * q, by - s + s * q * .95 + 4), (cx + s * .27 * q, by - s + s * q * .95 + 4)], fill=c)
+            d.rectangle([cx - 2, by - 8, cx + 2, by + 30], fill=c)
+    d.rectangle([0, h - 14, w, h], fill=(18, 26, 46))
+    for _ in range(170):
+        x_, yy, q = r.uniform(0, w), r.uniform(h * .45, h * .97), r.uniform(1, 3.4)
+        d.ellipse([x_ - q, yy - q, x_ + q, yy + q], fill=(188, 196, 214))
+    return im.filter(ImageFilter.GaussianBlur(.6))
+
+
+def carbon():
+    n = 256
+    y, x = np.mgrid[0:n, 0:n]
+    c = 16
+    s = ((x // c + y // c) % 4) < 2
+    fib = np.where(s, np.sin(x * math.pi / c * 1.0) ** 2, np.sin(y * math.pi / c) ** 2)
+    a = flat(n, n, (24, 25, 28)) + (fib * np.where(s, 26, 12))[..., None]
+    return img(a)
+
+
+def kb_game():
+    w, h = 768, 256
+    im = Image.new("RGB", (w, h), (18, 19, 22))
+    d = ImageDraw.Draw(im)
+    cw, ch = w / 15.5, h / 5.4
+    for r in range(5):
+        x, c = cw * .25, 0
+        while x < w - cw * .8:
+            kw = cw * (5 if r == 4 and c == 3 else 1.6 if c == 0 and r in (1, 2, 3) else 1)
+            t = x / w
+            glow = (int(60 + 60 * t), int(120 + 50 * (1 - t)), 230)
+            d.rounded_rectangle([x + 1, ch * .2 + r * ch + 1, x + kw - 2, ch * .2 + (r + 1) * ch - 3], 5, fill=tuple(v // 2 for v in glow))
+            d.rounded_rectangle([x + 4, ch * .2 + r * ch + 3, x + kw - 5, ch * .2 + (r + 1) * ch - 7], 4, fill=(38, 40, 46))
+            d.rectangle([x + cw * .38, ch * .2 + r * ch + ch * .36, x + cw * .52, ch * .2 + r * ch + ch * .5], fill=glow)
+            x += kw
+            c += 1
+    return im
+
+
+def _scene(w, h, sky0, sky1, sun, hills, seed):
+    r = np.random.default_rng(seed)
+    y = np.linspace(0, 1, h)[:, None, None]
+    im = img(np.broadcast_to(np.array(sky0) * (1 - y) + np.array(sky1) * y, (h, w, 3)))
+    d = ImageDraw.Draw(im)
+    x, yy, q, c = sun
+    d.ellipse([x * w - q, yy * h - q, x * w + q, yy * h + q], fill=c)
+    im = im.filter(ImageFilter.GaussianBlur(3))
+    d = ImageDraw.Draw(im)
+    xs = np.arange(0, w + 6, 6)
+    for i, c in enumerate(hills):
+        p = r.uniform(0, 6.28, 3)
+        t = xs / w * 6.283
+        yy = h * (.56 + .11 * i + .07 * np.sin(t * .8 + p[0]) + .035 * np.sin(t * 2.3 + p[1]) + .012 * np.sin(t * 6 + p[2]))
+        d.polygon([(0, h), *zip(xs, yy), (w, h)], fill=c)
+    return im.filter(ImageFilter.GaussianBlur(.8))
+
+
+def screen_game():
+    """显示器：抽象的日落山景，不是任何游戏画面"""
+    return _scene(768, 448, (38, 40, 96), (232, 136, 110), (.66, .44, 34, (255, 226, 178)), [(118, 74, 122), (72, 52, 104), (38, 34, 74), (20, 20, 46)], 4)
+
+
+def screen_laptop():
+    return _scene(512, 320, (16, 52, 78), (92, 182, 178), (.3, .3, 22, (226, 244, 236)), [(40, 116, 126), (24, 80, 98), (14, 48, 66), (8, 28, 42)], 9)
+
+
 def notice():
     """门上的告示：只有色块，没有任何可读文字"""
     w, h = 256, 384
@@ -318,6 +412,7 @@ ALL = dict(
     kb_orange=lambda: keyboard((226, 224, 218), (232, 230, 222), (222, 104, 62), lambda r, c: (r == 4 and c in (3, 4)) or c == 0 or c > 14),
     kb_dark=lambda: keyboard((26, 27, 30), (40, 41, 45), (40, 41, 45), lambda r, c: False),
     screen=screen, notice=notice, foliage=foliage, perforated=perforated, granite=granite, cardboard=cardboard, mop=mop, fan_grille=fan_grille,
+    night=night, carbon=carbon, kb_game=kb_game, screen_game=screen_game, screen_laptop=screen_laptop,
 )
 
 

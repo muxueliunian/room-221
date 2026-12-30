@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <title>221 宿舍 3D 参观</title>
+    <meta name="claude:search" content="可以走进去参观的宿舍 3D 网页：两排上下铺和书桌、大门通道的柜子和鞋架、厕所、阳台。电脑用鼠标和 WASD，手机用触屏摇杆，也可以切到俯视总览。A walkable first-person 3D dorm room tour with an overview mode." />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#23292e" />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <canvas id="view" tabindex="0" aria-label="宿舍 3D 画面"></canvas>
+
+    <div id="hud" hidden>
+      <p id="where" aria-live="polite"></p>
+      <nav id="places" aria-label="快速前往"></nav>
+      <button id="overview" type="button" aria-pressed="false">俯视总览</button>
+      <p id="hint"></p>
+      <div id="stick" aria-hidden="true"><i></i></div>
+    </div>
+
+    <div id="cover">
+      <div>
+        <h1>221 宿舍</h1>
+        <p id="status">正在载入房间</p>
+        <progress id="bar" max="1" value="0" aria-label="载入进度"></progress>
+        <button id="enter" type="button" hidden>进去看看</button>
+        <p id="help"></p>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

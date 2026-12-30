@@ -21,14 +21,15 @@ class Mesh:
 
     def __init__(self, name, pivot=(0, 0, 0), props=None, atlas="room"):
         self.name, self.pivot = name, Vector(pivot)
-        self.v, self.f, self.uv, self.m, self.s = [], [], [], [], []
+        self.v, self.f, self.uv, self.m, self.s, self.lm = [], [], [], [], [], []
         self.mats = []
         self.M = Matrix.Identity(4)
         self.props = props or {}
         self.atlas = atlas
 
     # ---- 底层 ----
-    def add(self, verts, faces, mat, smooth=False, uvs=None):
+    def add(self, verts, faces, mat, smooth=False, uvs=None, lm=None):
+        """uvs：贴图坐标（米）；lm：光照贴图展开坐标（米），给了就不再自动拆分。"""
         base = len(self.v)
         if mat not in self.mats:
             self.mats.append(mat)
@@ -38,12 +39,16 @@ class Mesh:
         for i, f in enumerate(faces):
             f = list(f)
             uv = list(uvs[i]) if uvs is not None else None
+            lv = list(lm[i]) if lm is not None else None
             if flip:
                 f.reverse()
                 if uv:
                     uv.reverse()
+                if lv:
+                    lv.reverse()
             self.f.append([base + k for k in f])
             self.uv.append(uv)
+            self.lm.append(lv)
             self.m.append(mi)
             self.s.append(smooth)
         return self
@@ -134,12 +139,16 @@ class Mesh:
             for k in range(seg):
                 an = 2 * math.pi * k / seg
                 v.append(p + (up * math.cos(an) + side * math.sin(an)) * rad)
-        f = []
+        f, lm = [], []
+        w = 2 * math.pi * max(r, r2 or 0) / seg
         for i in range(n if closed else n - 1):
             a, b = rings[i], rings[(i + 1) % n]
+            l0 = length
+            length += (P[(i + 1) % n] - P[i]).length
             for k in range(seg):
                 f.append((a + k, a + (k + 1) % seg, b + (k + 1) % seg, b + k))
-        self.add(v, f, mat, smooth=True)
+                lm.append([(k * w, l0), ((k + 1) * w, l0), ((k + 1) * w, length), (k * w, length)])
+        self.add(v, f, mat, smooth=True, lm=lm)
         if caps and not closed:
             self.add(v[:seg], [tuple(range(seg))[::-1]], mat)
             self.add(v[-seg:], [tuple(range(seg))], mat)
@@ -150,23 +159,29 @@ class Mesh:
 
     def lathe(self, prof, mat, seg=24, center=(0, 0, 0), smooth=True):
         """prof: [(半径, z)...] 自下而上，外侧朝外。"""
-        v, f = [], []
+        v, f, lm = [], [], []
+        w = 2 * math.pi * max(p[0] for p in prof) / seg
+        arc_len = 0
         cx, cy, cz = center
         for r, z in prof:
             for k in range(seg):
                 a = 2 * math.pi * k / seg
                 v.append((cx + r * math.cos(a), cy + r * math.sin(a), cz + z))
         for i in range(len(prof) - 1):
+            l0 = arc_len
+            arc_len += max(math.dist(prof[i], prof[i + 1]), .002)
             for k in range(seg):
                 a, b = i * seg, (i + 1) * seg
                 k2 = (k + 1) % seg
+                t = [(k * w, l0), ((k + 1) * w, l0), ((k + 1) * w, arc_len), (k * w, arc_len)]
+                lm.append([t[0], t[2], t[3]] if prof[i][0] < 1e-6 else t[:3] if prof[i + 1][0] < 1e-6 else t)
                 if prof[i][0] < 1e-6:
                     f.append((a + k, b + k2, b + k))
                 elif prof[i + 1][0] < 1e-6:
                     f.append((a + k, a + k2, b + k))
                 else:
                     f.append((a + k, a + k2, b + k2, b + k))
-        return self.add(v, f, mat, smooth)
+        return self.add(v, f, mat, smooth, lm=lm)
 
     def prism(self, outline, h, mat, bevel=0.0, smooth_side=False):
         """outline 为 xy 平面逆时针多边形，沿 +z 拉伸 h。"""
@@ -191,7 +206,11 @@ class Mesh:
 
     def sheet(self, fn, nu, nv, mat, th=0.006, size=(1, 1), back=None):
         """fn(u,v)->点，u/v ∈[0,1]；做成有厚度的布。size 是展开后的米数，用于贴图。"""
-        P = np.array([[fn(i / nu, j / nv) for i in range(nu + 1)] for j in range(nv + 1)], float)
+        return self.sheet_grid(np.array([[fn(i / nu, j / nv) for i in range(nu + 1)] for j in range(nv + 1)], float), mat, th, size, back)
+
+    def sheet_grid(self, P, mat, th=0.006, size=(1, 1), back=None):
+        """P: (行, 列, 3) 的点阵。"""
+        nv, nu = P.shape[0] - 1, P.shape[1] - 1
         du = np.gradient(P, axis=1)
         dv = np.gradient(P, axis=0)
         N = np.cross(du, dv)
@@ -205,8 +224,10 @@ class Mesh:
                 a = j * w + i
                 f.append((a, a + 1, a + w + 1, a + w))
                 uv.append([((i + di) / nu * size[0], (j + dj) / nv * size[1]) for di, dj in ((0, 0), (1, 0), (1, 1), (0, 1))])
-        self.add(A, f, mat, True, uv)
-        self.add(Bk, [q[::-1] for q in f], back or mat, True, [q[::-1] for q in uv])
+        du_, dv_ = np.linalg.norm(np.diff(P, axis=1), axis=2).sum(1).mean(), np.linalg.norm(np.diff(P, axis=0), axis=2).sum(0).mean()
+        lm = [[(c[0] / size[0] * du_, c[1] / size[1] * dv_) for c in q] for q in uv]
+        self.add(A, f, mat, True, uv, lm)
+        self.add(Bk, [q[::-1] for q in f], back or mat, True, [q[::-1] for q in uv], [q[::-1] for q in lm])
         loop = [i for i in range(w)] + [j * w + nu for j in range(1, nv + 1)] + [nv * w + i for i in range(nu - 1, -1, -1)] + [j * w for j in range(nv - 1, 0, -1)]
         n = len(loop)
         v = [A[i] for i in loop] + [Bk[i] for i in loop]
@@ -238,7 +259,7 @@ class Mesh:
                     t = [((v[c][0] + sx), (v[c][1] + sy)) for c in q]
                     f.append(q if k == 0 else q[::-1])
                     uv.append(t if k == 0 else t[::-1])
-        return self.add(v, f, mat, True, uv)
+        return self.add(v, f, mat, True, uv, uv)
 
     # ---- 输出 ----
     def done(self, tex_size):
@@ -264,7 +285,13 @@ class Mesh:
                 uv = [(q[pick[0]], q[pick[1]]) for q in p]
             for li, c in zip(poly.loop_indices, uv):
                 layer.data[li].uv = ((c[0] - off[0]) / t[0], (c[1] - off[1]) / t[1])
-        me.validate()
+        if any(q is not None for q in self.lm):
+            # 预先展开好的部分：写进 LmSeed，未给的面标成 -1e3
+            seed = me.uv_layers.new(name="LmSeed")
+            for poly, lv in zip(me.polygons, self.lm):
+                for n_, li in enumerate(poly.loop_indices):
+                    seed.data[li].uv = lv[n_] if lv else (-1e3, -1e3)
+            me.uv_layers.active = me.uv_layers["UVMap"]
         for k, val in self.props.items():
             ob[k] = val
         ob["atlas"] = self.atlas

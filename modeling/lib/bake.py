@@ -3,8 +3,11 @@ import json
 import math
 import os
 import time
+import bmesh
 import bpy
 import numpy as np
+from mathutils import Vector
+from mathutils.bvhtree import BVHTree
 from PIL import Image
 from . import geom, lighting
 
@@ -18,6 +21,60 @@ def select(obs):
     bpy.context.view_layer.objects.active = obs[0]
 
 
+def inside(L, p, e=.03):
+    """点是否在可以走到或看到的空间里"""
+    x, y, z = p
+    for x0, x1, y0, y1, z1 in ((L.x0, L.x1, L.y0, 0, L.H), (L.x0, L.x1, L.py0, L.y0, L.ph), (L.x0, L.x1, -L.W, L.bal + L.W + .1, L.D["balcony"]["height"])):
+        if x0 - e < x < x1 + e and y0 - e < y < y1 + e and -.12 < z < z1 + e:
+            return True
+    return False
+
+
+SHELL = ("Wall_", "Floor_", "Ceiling_", "Balcony_Walls", "Bathroom_Walls", "Corridor")
+
+
+def cull(L, obs):
+    """删掉永远看不到的面：墙体外侧、被埋住的接触面。"""
+    verts, polys = [], []
+    for o in obs:
+        if o["atlas"] == "none":
+            continue
+        n = len(verts)
+        verts += [o.matrix_world @ v.co for v in o.data.vertices]
+        polys += [[n + i for i in p.vertices] for p in o.data.polygons]
+    tree = BVHTree.FromPolygons(verts, polys)
+    dirs = [Vector((math.cos(a) * s, math.sin(a) * s, math.sqrt(1 - s * s))) for s in (.25, .7, .95) for a in (.3, 1.87, 3.44, 5.01)]
+    total = 0
+    for o in obs:
+        if o["atlas"] == "none":
+            continue
+        kill = []
+        for p in o.data.polygons:
+            pts = [o.matrix_world @ o.data.vertices[i].co for i in p.vertices]
+            nrm = p.normal
+            c = sum(pts, Vector()) / len(pts)
+            if o.name.startswith(SHELL):
+                top = nrm.z > .9 and c.z > 1 and o.name.startswith(("Wall_", "Bath"))
+                if not top and not inside(L, c + nrm * .06):
+                    kill.append(p.index)
+                    continue
+                if o.name.startswith(("Wall_Left", "Wall_Right")):
+                    continue
+            q = nrm.to_track_quat("Z", "Y")
+            smp = [c] + [c.lerp(v, .9) for v in pts]
+            if all(((h := tree.ray_cast(s + nrm * .0004, q @ d, .05))[0] is not None and h[3] < .012 / max(d.z, .3)) for s in smp for d in dirs):
+                kill.append(p.index)
+        if kill:
+            bm = bmesh.new()
+            bm.from_mesh(o.data)
+            bm.faces.ensure_lookup_table()
+            bmesh.ops.delete(bm, geom=[bm.faces[i] for i in kill], context="FACES")
+            bm.to_mesh(o.data)
+            bm.free()
+            total += len(kill)
+    print(f"culled {total} faces")
+
+
 def unwrap(obs, size):
     for o in obs:
         lm = o.data.uv_layers.new(name="Lightmap")
@@ -26,6 +83,21 @@ def unwrap(obs, size):
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.mesh.select_all(action="SELECT")
     bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=0, area_weight=0, correct_aspect=False, scale_to_bounds=False)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    for o in obs:
+        seed = o.data.uv_layers.get("LmSeed")
+        if seed:
+            n = len(o.data.loops) * 2
+            s_, l_ = np.empty(n, "f4"), np.empty(n, "f4")
+            seed.data.foreach_get("uv", s_)
+            o.data.uv_layers["Lightmap"].data.foreach_get("uv", l_)
+            k = s_ > -900
+            l_[k] = s_[k]
+            o.data.uv_layers["Lightmap"].data.foreach_set("uv", l_)
+            o.data.uv_layers.remove(seed)
+            o.data.uv_layers.active = o.data.uv_layers["Lightmap"]
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
     bpy.ops.uv.select_all(action="SELECT")
     bpy.ops.uv.average_islands_scale()
     bpy.ops.uv.pack_islands(rotate=True, rotate_method="CARDINAL", margin_method="FRACTION", margin=2.2 / size, shape_method="AABB")
@@ -48,7 +120,7 @@ def denoise(src, dst, size):
     cam = bpy.data.objects.new("dncam", bpy.data.cameras.new("dncam"))
     sc.collection.objects.link(cam)
     sc.camera = cam
-    sc.render.engine = "BLENDER_WORKBENCH" if False else "CYCLES"
+    sc.render.engine = "CYCLES"
     sc.cycles.samples = 1
     sc.render.resolution_x = sc.render.resolution_y = size
     s = sc.render.image_settings
@@ -119,6 +191,7 @@ def run(L, objects, colliders, a):
     groups = {}
     for o in objects:
         groups.setdefault(o["atlas"], []).append(o)
+    cull(L, objects)
     names = [g for g in ("room", "small", "wet") if g in groups]
     for g in names:
         unwrap(groups[g], a.size)
@@ -154,6 +227,7 @@ def export(L, objects, colliders, a):
             dict(id="balcony", name="阳台", x=-.25, z=-.62, yaw=-90, pitch=-24),
             dict(id="bath", name="厕所", x=L.bx1 - .28, z=-(L.bdoor0 + .30), yaw=125, pitch=-26),
         ],
+        seat=dict(name="上铺电脑桌", x=round(L.seat[0], 3), y=round(L.seat[2], 3), z=round(-L.seat[1], 3), yaw=-14, pitch=-14, down=dict(x=.2, z=2.35)),
         doors=[
             dict(node="BalconyDoor_Leaf", x=.04, z=0, near=1.15),
             dict(node="BathroomDoor_Leaf", x=L.pw - .06, z=-(L.bdoor0 + L.bdoor1) / 2, near=.85),

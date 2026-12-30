@@ -30,6 +30,9 @@ def setup(L, day=1.0, tubes=1.0):
     area("L_passage", ((L.pw + L.pc) / 2, L.py0 + 1.1, L.ph - .06), (.24, .24), 13 * tubes, color=(1, .985, .96))
     area("L_bath", ((L.bx0 + L.bx1) / 2 + .05, (L.py0 + L.py1) / 2, L.ph - .02), (.3, .3), 22 * tubes, color=(1, .985, .96))
 
+    # 床帘里很暗，补一点偏蓝的柔光（相当于屏幕光在帘子里来回反射）
+    area("L_bunk", ((L.fe + L.x1) / 2, L.b0 - 1.0, L.D["bunk_setup"]["canopy_top"] - .06), (.6, 1.5), 3.2, color=(.72, .82, 1))
+
 
 def hide_backdrop():
     """背景板只给眼睛看，不参与照明，否则会把阳台染绿。"""

@@ -30,6 +30,16 @@ def table(D):
         chrome=((196, 198, 200), .22, .9, None, None),
         alu=((186, 188, 190), .35, .6, None, None),
         grey_leg=((150, 148, 146), .5, .2, None, None),
+        mint=((190, 222, 224), .45, 0, None, None),
+        comb_yellow=((238, 178, 44), .5, 0, None, None),
+        bristle_grey=((70, 72, 76), .9, 0, None, None),
+        canopy=((34, 36, 44), .95, 0, None, None),
+        night=((255, 255, 255), .9, 0, "night", (1.63, 1.0)),
+        carbon=((255, 255, 255), .35, .1, "carbon", (.16, .16)),
+        kb_game=((255, 255, 255), .5, 0, "kb_game", (1, 1)),
+        screen_game=((255, 255, 255), .3, 0, "screen_game", (1, 1)),
+        screen_laptop=((255, 255, 255), .3, 0, "screen_laptop", (1, 1)),
+        led_blue=((96, 170, 255), .5, 0, None, None),
         black=((26, 27, 29), .5, 0, None, None),
         black_cloth=((30, 31, 35), .95, 0, None, None),
         dark_grey=((66, 68, 72), .7, 0, None, None),
@@ -55,6 +65,7 @@ def table(D):
         brown=((110, 78, 52), .8, 0, None, None),
         bristle=((196, 176, 136), .95, 0, None, None),
         book_red=((184, 52, 52), .6, 0, None, None),
+        maroon=((120, 44, 52), .95, 0, None, None),
         book_blue=((90, 130, 186), .6, 0, None, None),
         book_yellow=((222, 190, 104), .6, 0, None, None),
         laminate=((255, 255, 255), .5, 0, "laminate", (1, 1)),
@@ -86,7 +97,7 @@ def table(D):
     )
 
 
-EMIT = {"tube_light": 14.0, "screen": 1.6, "foliage": 1.0}
+EMIT = {"tube_light": 14.0, "screen": 1.6, "screen_game": 2.6, "screen_laptop": 2.2, "led_blue": 3.0, "kb_game": .5, "foliage": 1.0}
 ALPHA = {"glass": .16, "frosted": .8, "water_bottle": .38}
 MASK = {"perforated", "fan_grille"}
 

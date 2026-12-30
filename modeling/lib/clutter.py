@@ -1,5 +1,7 @@
 """生活痕迹：被褥、床帐、毛巾、电脑、鞋、箱子等。图案一律用中性替代。"""
+import hashlib
 import math
+import os
 import numpy as np
 from .geom import Mesh, collide, rot, at, rrect
 
@@ -10,7 +12,7 @@ def shoe(m, x, y, deg, body="white", sole="offwhite", low=False, z=0.0, s=1.0):
     """单只鞋，长约 0.28，鞋头朝局部 +y。"""
     with m.under(at(x, y, z) @ rot("Z", deg)):
         nu, nv = 14, 10
-        prof = [(-.135, .030, .075), (-.12, .036, .088), (-.08, .038, .080), (-.03, .038, .072), (.02, .042, .060), (.07, .046, .046), (.11, .042, .038), (.135, .026, .028), (.145, .006, .020)]
+        prof = [(-.138, .022, .060), (-.13, .032, .070), (-.10, .037, .070), (-.05, .037, .072), (-.02, .038, .080), (.02, .041, .068), (.06, .045, .052), (.10, .043, .040), (.13, .030, .030), (.145, .008, .018)]
         v, f = [], []
         N = 12
         for yy, w, h in prof:
@@ -30,13 +32,15 @@ def shoe(m, x, y, deg, body="white", sole="offwhite", low=False, z=0.0, s=1.0):
         # 鞋底与鞋口
         o = [(s * (w + .005), s * yy) for yy, w, h in prof] + [(-s * (w + .005), s * yy) for yy, w, h in reversed(prof)]
         m.prism(o, .024 * s, sole, .003)
-        with m.under(at(0, -s * .075, s * (.022 + (.060 if low else .080)))):
-            e = [(s * .027 * math.cos(a), s * .048 * math.sin(a)) for a in [i * math.pi / 8 for i in range(16)]]
-            m.prism(e, .006, "dark_grey")
+        hz = .022 + (.052 if low else .071)
+        with m.under(at(0, -s * .078, s * hz) @ rot("X", 5)):
+            e = [(s * .024 * math.cos(a), s * .046 * math.sin(a)) for a in [i * math.pi / 9 for i in range(18)]]
+            m.prism(e, s * .003, "dark_grey" if body in ("black", "dark_grey") else "grey_leg")
+            m.tube([(p[0] * 1.12, p[1] * 1.08, s * .002) for p in e], s * .0065, body, 8, closed=True)
         if not low:
             for i in range(4):
                 yy = s * (.005 + i * .02)
-                m.box((-s * .022, yy, s * (.083 - i * .007)), (s * .022, yy + s * .007, s * (.090 - i * .007)), "white", .001)
+                m.box((-s * .018, yy, s * (.096 - i * .0088)), (s * .018, yy + s * .006, s * (.1015 - i * .0088)), "offwhite", .001)
 
 
 def suitcase(name, x, y, deg, w, d, h, mat="suitcase"):
@@ -84,6 +88,89 @@ def cloth_heap(m, c, size, mat, seed, n=26, lean=(0, 0)):
     m.sheet(fn, n, n, mat, .008, (sx * 1.3, sy * 1.3))
 
 
+def crumple(center, real, squeeze, boxes, seed=0, yaw=0.0, n=46, frames=44, height=.10, waves=(3.2, 2.4), bend=.05, recenter=True):
+    """用 Blender 布料模拟让一块布落到 boxes 上，返回点阵。real 为展开尺寸，squeeze 为起始挤压后的尺寸。"""
+    import bpy
+    sc = bpy.data.scenes.new("cloth")
+    old = bpy.context.window.scene if bpy.context.window else None
+    rng = np.random.default_rng(seed)
+    ph = rng.uniform(0, 6.28, 6)
+    k = max(2, int(n * real[1] / real[0]))
+    ca, sa = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
+    ax = math.sqrt(max((real[0] / squeeze[0]) ** 2 - 1, 0)) * squeeze[0] / (waves[0] * 2 * math.pi) * 1.25
+    ay = math.sqrt(max((real[1] / squeeze[1]) ** 2 - 1, 0)) * squeeze[1] / (waves[1] * 2 * math.pi) * 1.25
+    v = []
+    for j in range(k + 1):
+        for i in range(n + 1):
+            a, b = i / n - .5, j / k - .5
+            x = a * squeeze[0] + .03 * math.sin(b * 7 + ph[0])
+            y = b * squeeze[1] + .03 * math.sin(a * 6 + ph[1])
+            z = height + ax * math.sin(a * waves[0] * 6.283 + ph[2] + 1.6 * math.sin(b * 3 + ph[3])) + ay * math.sin(b * waves[1] * 6.283 + ph[4] + 1.3 * math.sin(a * 4 + ph[5]))
+            v.append((center[0] + x * ca - y * sa, center[1] + x * sa + y * ca, center[2] + z))
+    w = n + 1
+    me = bpy.data.meshes.new("c")
+    me.from_pydata(v, [], [(j * w + i, j * w + i + 1, (j + 1) * w + i + 1, (j + 1) * w + i) for j in range(k) for i in range(n)])
+    ob = bpy.data.objects.new("c", me)
+    sc.collection.objects.link(ob)
+    cols = []
+    for a, b in boxes:
+        q = Mesh("col")
+        q.box(a, b, "x", .012)
+        cm = bpy.data.meshes.new("col")
+        cm.from_pydata(q.v, [], q.f)
+        co = bpy.data.objects.new("col", cm)
+        sc.collection.objects.link(co)
+        co.modifiers.new("Collision", "COLLISION")
+        co.collision.thickness_outer = .008
+        co.collision.cloth_friction = 30
+        cols.append(co)
+    md = ob.modifiers.new("Cloth", "CLOTH")
+    st, cs = md.settings, md.collision_settings
+    st.quality, st.mass, st.air_damping = 4, .3, 2
+    st.tension_stiffness = st.compression_stiffness = 14
+    st.shear_stiffness, st.bending_stiffness = 3, bend
+    cs.use_self_collision, cs.self_distance_min, cs.distance_min, cs.collision_quality = True, .010, .008, 3
+    md.point_cache.frame_start, md.point_cache.frame_end = 1, frames
+    sc.frame_start, sc.frame_end = 1, frames
+    vl = sc.view_layers[0]
+    for f in range(1, frames + 1):
+        sc.frame_set(f)
+    dg = vl.depsgraph
+    ev = ob.evaluated_get(dg)
+    co = np.empty(len(ev.data.vertices) * 3)
+    ev.data.vertices.foreach_get("co", co)
+    P = co.reshape(k + 1, w, 3)
+    P[..., :2] += np.array(center[:2]) - P[..., :2].mean((0, 1)) if recenter else 0
+    for o in [ob] + cols:
+        bpy.data.objects.remove(o)
+    bpy.data.scenes.remove(sc)
+    return P
+
+
+CLOTH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "cloth")
+
+
+def fold(m, key, center, real, squeeze, boxes, mat, th=.008, seed=0, smooth=2, **kw):
+    """布料模拟的结果按参数缓存在 modeling/cloth/，参数不变就直接用。"""
+    boxes = [tuple(tuple(round(c, 3) for c in p) for p in b) for b in boxes]
+    tag = hashlib.md5(repr((center, real, squeeze, boxes, seed, sorted(kw.items()))).encode()).hexdigest()
+    path = os.path.join(CLOTH, key + ".npz")
+    P = None
+    if os.path.exists(path):
+        z = np.load(path)
+        if str(z["tag"]) == tag:
+            P = z["P"].astype(float)
+    if P is None:
+        print("  布料模拟", key, flush=True)
+        P = crumple(center, real, squeeze, boxes, seed, **kw)
+        os.makedirs(CLOTH, exist_ok=True)
+        np.savez_compressed(path, P=P.astype("f2" if abs(P).max() < 1 else "f4"), tag=tag)
+    for _ in range(smooth):
+        Q = np.pad(P, ((1, 1), (1, 1), (0, 0)), mode="reflect", reflect_type="odd")
+        P = P * .5 + (Q[:-2, 1:-1] + Q[2:, 1:-1] + Q[1:-1, :-2] + Q[1:-1, 2:]) * .125
+    m.sheet_grid(P, mat, th, real)
+
+
 def drape(m, x0, x1, ytop, z0, z1, mat, normal, seed=0, wave=.02, tw=1.0, size=None):
     """挂着的布：沿 y 展开（x0,x1 为 y 范围），normal=±x 方向。"""
     ph = np.random.default_rng(seed).uniform(0, 6.28, 4)
@@ -115,7 +202,8 @@ def left_row(L):
     # 上铺：蓝格子床单 + 床帐（照片 3、4）
     m = Mesh("Bedding_Left_Upper")
     mattress(m, L, s, L.b0, L.b1, zt - .04, "plaid_blue", .10)
-    cloth_heap(m, (L.fw - .22, L.b1 + .02, zt + .02), (.55, .55, .13), "plaid_blue", 5)
+    up = [((L.x0, L.b2, zt - .2), (L.fw - .07, L.b0, zt + .05)), ((L.fw - .06, L.b2, zt - .1), (L.fw, L.b0, zt))]
+    fold(m, "plaid_corner", (L.fw - .18, L.b1 + .10, zt + .05), (.9, .8), (.5, .5), up, "plaid_blue", .012, 5, 4, bend=.3)
     m.done(TEX)
     t = Mesh("Bed_Tent", props=dict(kind="tent", label="床帐"))
     xa, xb = L.fw - .045, L.x0 + .035
@@ -140,13 +228,14 @@ def left_row(L):
     # 里侧上铺：深色被子
     m = Mesh("Bedding_Left_Loft")
     mattress(m, L, s, L.b1, L.b2, zt - .04, "bucket_blue", .06)
-    cloth_heap(m, ((L.fw + L.x0) / 2, L.b1 - .75, zt + .02), (.75, 1.1, .17), "navy", 8)
-    cloth_heap(m, ((L.fw + L.x0) / 2 - .05, L.b2 + .42, zt + .02), (.6, .5, .16), "book_red", 12)
+    up = [((L.x0, L.b2, zt - .2), (L.fw - .07, L.b0, zt + .02))]
+    fold(m, "loft_quilt", ((L.fw + L.x0) / 2, L.b1 - .80, zt + .03), (1.4, 1.7), (.8, 1.05), up, "navy", .03, 8, 5, waves=(1.7, 2.0), bend=1.2)
+    fold(m, "loft_red", ((L.fw + L.x0) / 2 - .02, L.b2 + .42, zt + .03), (.9, .9), (.5, .5), up, "maroon", .012, 12, 4, bend=.3)
     m.done(TEX)
     # 下铺：木板 + 被褥（照片 2 右侧较暗处）
     m = Mesh("Bedding_Left_Lower")
     mattress(m, L, s, L.b0, L.b1 + .55, lt - .015, "grey_cloth", .07)
-    cloth_heap(m, ((L.fw + L.x0) / 2 - .02, L.b0 - .55, lt + .05), (.75, .85, .22), "navy", 21)
+    fold(m, "lower_quilt", ((L.fw + L.x0) / 2, L.b0 - .85, lt + .06), (1.5, 1.6), (.78, .95), [((L.x0, L.b1, lt - .2), (L.fw - .05, L.b0, lt + .055))], "navy", .03, 21, 5, waves=(1.6, 2.0), bend=1.2)
     with m.under(at(L.x0 + .32, L.b0 - .20, lt + .17) @ rot("X", 28)):
         m.pillow((.52, .34, .13), "cream_cloth", noise=.05, seed=2)
     m.done(TEX)
@@ -163,12 +252,6 @@ def right_row(L):
     b = L.D["bed"]
     zt, lt = b["upper_rail_top"], b["lower_rail_top"]
     s, f, w = 1, L.fe, L.x1
-    m = Mesh("Bedding_Right_Upper")
-    mattress(m, L, s, L.b0, L.b1, zt - .04, "plaid_blue", .10)
-    cloth_heap(m, ((f + w) / 2, L.b0 - .75, zt + .04), (.7, .9, .2), "cream_cloth", 31)
-    m.box((w - .32, L.b0 - .12, zt + .05), (w - .08, L.b0 - .45, zt + .30), "offwhite", .01)
-    m.done(TEX)
-
     top = lt - .015 + .08
     m = Mesh("Bedding_Right_Lower")
     mattress(m, L, s, L.b0, L.b1, lt - .015, "sheet_teal", .08)
@@ -206,7 +289,8 @@ def right_row(L):
 
     # 格子毯
     m = Mesh("Blanket")
-    cloth_heap(m, (f + .46, L.b0 - .98, top - .01), (.62, .62, .20), "plaid_blanket", 41, 34)
+    bed = [((f + .02, L.b1, top - .3), (w, L.b0, top))]
+    fold(m, "plaid_blanket", (f + .40, L.b0 - 1.02, top), (1.45, 1.35), (.86, .80), bed, "plaid_blanket", .014, 41, 4, waves=(2.2, 1.8), bend=.5)
     m.done(TEX)
 
     # 床上小桌、笔记本、鼠标
@@ -237,14 +321,14 @@ def right_row(L):
 
     # 床尾的黑色羽绒服/被子，搭到地上
     m = Mesh("Black_Quilt")
-    cloth_heap(m, (f + .40, L.b1 + .30, top - .01), (.80, .62, .30), "black_cloth", 51, 34)
-    m.sheet(lambda u, v: (f + .06 - .09 * math.sin(v * 1.6) - .02 * math.sin(u * 14 + v * 4), L.b1 + .08 + .50 * u + .03 * math.sin(v * 6), top + .10 - .62 * v + .02 * math.sin(u * 9)), 26, 22, "black_cloth", .02)
+    edge = bed + [((f - .30, L.b1 - .1, -.02), (f - .10, L.b0, .9)), ((f - .02, L.b1 - .2, -.05), (w, L.b0, .0)), ((f, L.b1 - .3, 0), (w, L.b1 + .055, 1.1))]
+    fold(m, "black_quilt", (f + .16, L.b1 + .46, top + .02), (2.3, 1.9), (.86, .74), edge, "black_cloth", .03, 51, 4, waves=(1.6, 1.8), bend=1.2, recenter=False)
     m.done(TEX)
 
     # 条纹浴巾、挂着的短裤和口罩
     z = L.D["bed"]["upper_rail_bottom"]
     m = Mesh("Towel_Striped", (f + .02, L.b1 + .82, z), dict(kind="towel", label="毛巾"))
-    y0 = L.b1 + .62
+    y0 = L.b1 + .56
     drape(m, y0 - .02, y0 + .44, f + .012, .92, z - .03, "stripes", -1, 3, .012, 1.02, (.42, .75))
     drape(m, y0 - .08, y0 + .05, f + .035, .72, z - .05, "stripes", -1, 9, .03, .8, (.2, .9))
     m.tube([(f + .02, y0 + .02, z - .035), (f + .02, y0 + .21, z + .02), (f + .02, y0 + .40, z - .035)], .003, "white", 6)
@@ -354,10 +438,10 @@ def middle(L):
         m.box((-.13, -.17, 0), (.13, .17, .035), "red", .008)
     m.done(TEX)
     m = Mesh("Coat_Chair_Left")
-    cloth_heap(m, (-.86, -3.95, .46), (.36, .36, .34), "khaki", 91, 20)
+    fold(m, "coat_left", (-.80, -3.95, .47), (.9, .9), (.38, .36), [((-1.0, -4.15, .3), (-.6, -3.75, .455)), ((-.62, -4.15, .5), (-.55, -3.75, .82))], "khaki", .012, 91, waves=(1.6, 1.8), bend=.1)
     m.done(TEX)
     m = Mesh("Coat_Chair_Right")
-    cloth_heap(m, (.95, -3.95, .46), (.34, .34, .32), "black_cloth", 92, 20)
+    fold(m, "coat_right", (.93, -3.95, .47), (.9, .9), (.38, .36), [((.73, -4.15, .3), (1.13, -3.75, .455)), ((.66, -4.15, .5), (.72, -3.75, .82))], "black_cloth", .012, 92, waves=(1.6, 1.8), bend=.1)
     m.done(TEX)
 
     # 书架上的书和杂物
@@ -378,42 +462,80 @@ def middle(L):
 
 
 def entry(L):
-    # 鞋架（照片 8）
-    x0, y0 = L.pw + .015, L.py0 + .03
+    # 鞋架：只有一个，在靠主房间的一侧
+    x0, y0, w, n = L.pw + .015, L.py0 + .67, .23, .56
+    c, zs = "black", (.06, .24, .42, .58)
+    ya, yb = y0, y0 + n
     m = Mesh("Shoe_Rack")
-    c = "black"
-    # 靠里一段较高，靠外一段较低
-    for ya, yb, zs, w in ((y0, y0 + .62, (.06, .26, .46, .66, .84), .24), (y0 + .64, y0 + 1.20, (.06, .24, .42, .58), .23)):
-        for z in zs:
-            for i in range(5):
-                x = x0 + .012 + i * (w - .024) / 4
-                m.cyl((x, ya, z), (x, yb, z), .006, c, 6)
-            for y in (ya, yb):
-                m.box((x0, y - .008, z - .008), (x0 + w, y + .008, z + .008), c, .002)
+    for z in zs:
+        for i in range(5):
+            x = x0 + .012 + i * (w - .024) / 4
+            m.cyl((x, ya, z), (x, yb, z), .006, c, 6)
         for y in (ya, yb):
-            for x in (x0 + .01, x0 + w - .01):
-                m.cyl((x, y, 0), (x, y, zs[-1] + .02), .010, c, 8)
-        if zs[-1] > .7:
-            m.box((x0 - .003, ya - .012, zs[-1] + .008), (x0 + w + .01, yb + .012, zs[-1] + .028), c, .008)
-        for y in (ya, yb):
-            for z, z2 in zip(zs[:-1], zs[1:]):
-                mid = (x0 + w / 2, y, (z + z2) / 2)
-                for sx in (-1, 1):
-                    m.tube([(x0 + w / 2 + sx * .06, y, z), (mid[0] + sx * .025, y, mid[2]), (x0 + w / 2 + sx * .06, y, z2)], .007, c, 6)
-    ye = y0 + 1.20
-    m.tube([(x0 + .01, ye, .58), (x0 + .015, ye, .66), (x0 + .06, ye, .68), (x0 + .17, ye, .68), (x0 + .215, ye, .66), (x0 + .22, ye, .58)], .010, c, 8)
+            m.box((x0, y - .008, z - .008), (x0 + w, y + .008, z + .008), c, .002)
+    for y in (ya, yb):
+        for x in (x0 + .01, x0 + w - .01):
+            m.cyl((x, y, 0), (x, y, zs[-1] + .02), .010, c, 8)
+        for z, z2 in zip(zs[:-1], zs[1:]):
+            for sx in (-1, 1):
+                m.tube([(x0 + w / 2 + sx * .06, y, z), (x0 + w / 2 + sx * .025, y, (z + z2) / 2), (x0 + w / 2 + sx * .06, y, z2)], .007, c, 6)
+        m.tube([(x0 + .01, y, .58), (x0 + .015, y, .66), (x0 + .06, y, .68), (x0 + .17, y, .68), (x0 + .215, y, .66), (x0 + .22, y, .58)], .010, c, 8)
     m.done(TEX)
-    collide(x0, y0 - .02, x0 + .24, ye + .02, 0, .9)
+    collide(x0, ya - .02, x0 + w, yb + .02, 0, .9)
     m = Mesh("Shoes_Rack")
-    row = [(.66, .15, "white"), (.66, .40, "white"), (.46, .16, "white"), (.46, .42, "white"), (.26, .15, "black"), (.26, .42, "white"), (.06, .3, "dark_grey")]
-    for z, dy, mt in row:
-        for k in (0, 1):
-            shoe(m, x0 + .115, y0 + dy + k * .095 - .02, -90, mt, "offwhite", z=z + .008, s=.86)
-    row = [(.42, .82, "white"), (.42, 1.02, "white"), (.24, .84, "offwhite"), (.24, 1.05, "offwhite"), (.06, .85, "black"), (.06, 1.05, "black")]
-    for z, dy, mt in row:
-        for k in (0, 1):
-            shoe(m, x0 + .11, y0 + dy + k * .09 - .03, -90, mt, "offwhite" if mt != "black" else "black", z=z + .008, s=.86)
+    for z, dy, mt, sole in ((.58, .15, "white", "offwhite"), (.58, .40, "shoe_grey", "white"), (.42, .15, "white", "offwhite"), (.42, .40, "white", "bristle"),
+                            (.24, .15, "offwhite", "white"), (.24, .40, "black", "white"), (.06, .15, "black", "black"), (.06, .40, "dark_grey", "black")):
+        for k in (-1, 1):
+            shoe(m, x0 + .118, y0 + dy + k * .052, -90, mt, sole, z=z + .007, s=.92)
     m.done(TEX)
+
+    # 扫把两件套：靠大门边的墙角直立；杆子与扫把头垂直（用户说明），尺寸按用户给的示意图
+    bx, by = L.pw + .055, L.py0 + .47
+    m = Mesh("Broom_Entry", (bx, by, 0), dict(kind="broom", label="扫把"))
+    with m.under(at(bx, by, 0) @ rot("Z", 90)):     # 局部 x 为扫把头长边，贴墙放
+        rng = np.random.default_rng(5)
+        rows, cols = 5, 30
+        for j in range(rows):
+            for i in range(cols):
+                u, v = (i + .5) / cols - .5, (j + .5) / rows - .5
+                top = (u * .27, v * .036, .085)
+                tip = (u * .30 + rng.uniform(-.003, .003), v * .056 + rng.uniform(-.003, .003), rng.uniform(0, .005))
+                m.tube([top, tip], .0032, "bristle_grey", 4, r2=.0042, caps=False)
+        with m.under(at(0, 0, .080)):
+            m.prism(rrect(.28, .046, .012, 4), .030, "mint", .004, True)
+        m.lathe([(.020, 0), (.016, .02), (.0135, .045), (0, .045)], "mint", 18, (0, 0, .108))
+        m.cyl((0, 0, .14), (0, 0, .70), .0095, "chrome", 16)
+        m.cyl((0, 0, .40), (0, 0, .45), .0125, "mint", 16)
+        m.lathe([(0, 0), (.013, 0), (.0145, .01), (.0145, .125), (.011, .137), (0, .14)], "mint", 18, (0, 0, .68))
+    m.done(TEX)
+    px, py = L.pw + .165, L.py0 + .165
+    m = Mesh("Dustpan_Entry", (px, py, 0), dict(kind="dustpan", label="簸箕"))
+    with m.under(at(px, py, 0) @ rot("Z", 90)):     # 开口朝局部 -y（通道一侧）
+        W, D, t = .26, .25, .004
+        fy, ry = -D / 2, D / 2
+        prof = [(fy, .004), (fy + .10, .012), (ry - .03, .016), (ry, .02)]          # 底面
+        side = [(fy, .012), (fy + .05, .05), (ry - .10, .095), (ry - .06, .10), (ry, .092)]  # 侧板上沿
+        m.sheet(lambda u, v: ((u - .5) * (W - .02 * v), fy + D * v, .006 + .012 * v), 6, 6, "mint", t)
+        for sx in (-1, 1):
+            def edge(u, v, sx=sx):
+                y = fy + D * u
+                h = float(np.interp(y, [q[0] for q in side], [q[1] for q in side]))
+                return (sx * ((W - .02 * u) / 2 - .006 * v), y, .006 + .012 * u + (h - .006 - .012 * u) * v)
+            m.sheet(edge, 12, 4, "mint", t)
+        m.sheet(lambda u, v: ((u - .5) * (W - .02 - .012 * v), ry - .002 - .004 * v, .018 + .075 * v), 8, 4, "mint", t)
+        m.sheet(lambda u, v: ((u - .5) * (W - .032), ry - .10 + .096 * v, .097 + .006 * math.sin(v * math.pi)), 8, 6, "mint", t)
+        for i in range(26):                          # 黄色梳齿
+            x = -.105 + .21 * i / 25
+            m.box((x - .0026, ry - .114, .090), (x + .0026, ry - .092, .103), "comb_yellow", .001)
+        m.box((-.112, ry - .098, .098), (.112, ry - .086, .105), "comb_yellow", .002)
+        qy = ry - .045
+        m.lathe([(.018, 0), (.0145, .018), (.013, .03), (0, .03)], "mint", 18, (0, qy, .098))
+        m.cyl((0, qy, .12), (0, qy, .70), .0095, "chrome", 16)
+        m.cyl((0, qy, .38), (0, qy, .43), .0125, "mint", 16)
+        m.tube([(0, qy, .665), (0, qy, .735), (0, qy + .006, .752), (0, qy + .018, .768), (0, qy + .052, .808), (0, qy + .056, .814)], .0145, "mint", 16)
+        m.box((-.012, qy - .034, .675), (.012, qy - .012, .705), "mint", .004)
+    m.done(TEX)
+    collide(L.pw, L.py0, L.pw + .29, by + .16, 0, .8)
 
     # 厕所门口的黑色地垫
     m = Mesh("Door_Mat")

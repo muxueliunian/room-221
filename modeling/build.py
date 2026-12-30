@@ -7,7 +7,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import bpy  # noqa: E402
-from lib import clutter, furniture, geom, layout, materials, room, textures, wet  # noqa: E402
+from lib import bunk_setup, clutter, furniture, geom, layout, materials, room, textures, wet  # noqa: E402
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--no-bake", action="store_true", help="只生成 .blend，不烘焙")
@@ -22,10 +22,10 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 os.makedirs(a.work, exist_ok=True)
 L = layout.load(os.path.join(HERE, "dimensions.json"))
 materials.build(L.D, textures.build(os.path.join(a.work, "tex")))
-for mod in (room, furniture, wet, clutter):
+for mod in (room, furniture, wet, clutter, bunk_setup):
     n = len(geom.OBJECTS)
     mod.build(L, materials.TEX)
-    if mod is clutter:
+    if mod in (clutter, bunk_setup):
         for o in geom.OBJECTS[n:]:
             o["atlas"] = "small"
 tris = sum(sum(len(p.vertices) - 2 for p in o.data.polygons) for o in geom.OBJECTS)
