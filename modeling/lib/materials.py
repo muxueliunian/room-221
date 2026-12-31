@@ -40,6 +40,40 @@ def table(D):
         screen_game=((255, 255, 255), .3, 0, "screen_game", (1, 1)),
         screen_laptop=((255, 255, 255), .3, 0, "screen_laptop", (1, 1)),
         led_blue=((96, 170, 255), .5, 0, None, None),
+        steel_tread=((92, 98, 104), .5, .3, None, None),
+        weld=((62, 68, 74), .6, .35, None, None),
+        bolt=((150, 152, 154), .35, .8, None, None),
+        rubber=((34, 35, 37), .85, 0, None, None),
+        gasket=((30, 31, 33), .8, 0, None, None),
+        jacket=((27, 28, 32), .72, 0, None, None),
+        jacket_trim=((44, 46, 50), .5, .2, None, None),
+        zipper=((70, 72, 76), .35, .7, None, None),
+        hoodie=((132, 122, 94), .96, 0, None, None),
+        sweater=((116, 44, 52), .96, 0, None, None),
+        duvet=((48, 53, 76), .95, 0, None, None),
+        pillow_cream=((226, 214, 190), .95, 0, None, None),
+        cushion_pink=((224, 122, 150), .95, 0, None, None),
+        bag_film=((238, 239, 240), .35, 0, None, None),
+        shoe_white=((232, 231, 227), .5, 0, None, None),
+        shoe_knit=((168, 164, 156), .95, 0, None, None),
+        shoe_black=((36, 37, 40), .6, 0, None, None),
+        sole=((222, 218, 206), .7, 0, None, None),
+        lining=((196, 194, 188), .95, 0, None, None),
+        lace=((236, 234, 228), .9, 0, None, None),
+        eva=((222, 212, 188), .75, 0, None, None),
+        fan_dusty=((255, 255, 255), .8, 0, "dusty", (.35, .35)),
+        fan_hub=((214, 204, 176), .55, 0, None, None),
+        dust=((255, 255, 255), 1, 0, "dust_film", (.4, .4)),
+        ceramic=((240, 240, 238), .12, 0, None, None),
+        keycap_white=((228, 226, 218), .6, 0, None, None),
+        keycap_blue=((128, 174, 208), .6, 0, None, None),
+        keycap_orange=((222, 106, 64), .6, 0, None, None),
+        keycap_dark=((44, 46, 52), .6, 0, None, None),
+        label_red=((255, 255, 255), .4, 0, "label_red", (1, 1)),
+        label_white=((255, 255, 255), .4, 0, "label_white", (1, 1)),
+        carton_print=((255, 255, 255), .9, 0, "box_side", (1, 1)),
+        tape=((196, 158, 104), .25, 0, None, None),
+        water=((226, 236, 240), .05, 0, None, None),
         black=((26, 27, 29), .5, 0, None, None),
         black_cloth=((30, 31, 35), .95, 0, None, None),
         dark_grey=((66, 68, 72), .7, 0, None, None),
@@ -97,12 +131,37 @@ def table(D):
     )
 
 
+# 细节：材质 -> (法线图, 平铺尺寸米, 强度)。没有写的用 n_smooth。
+DETAIL = {}
+for names, d in {
+    "wall ceiling": ("n_plaster", .9, .5),
+    "steel steel_plate weld grey_leg alu white_frame cream_frame dark_grey": ("n_powder", .10, .5),
+    "steel_tread": ("n_tread", .06, 1.0),
+    "curtain canopy night navy grey_cloth duvet plaid_blue sheet_teal pillow_cream cushion_pink cream_cloth khaki": ("n_weave", .035, .7),
+    "stripes towel_blue": ("n_terry", .05, 1.2),
+    "plaid_blanket hoodie sweater shoe_knit": ("n_knit", .035, .9),
+    "jacket": ("n_wrinkle", .22, .55),
+    "bag_film": ("n_wrinkle", .12, .9),
+    "tent_gauze": ("n_weave", .012, .5),
+    "laminate door_wood light_wood planks": ("n_wood", .5, .5),
+    "shoe_white shoe_black": ("n_leather", .05, .45),
+    "chair_blue suitcase": ("n_powder", .05, .35),
+    "cardboard carton_print": ("n_wood", .25, .4),
+}.items():
+    for n in names.split():
+        DETAIL[n] = d
+PLAIN = {"tube_light", "foliage", "screen", "screen_game", "screen_laptop", "led_blue", "glass", "frosted", "dark_glass", "water_bottle", "water", "dust", "chrome", "gasket"}
+
 EMIT = {"tube_light": 14.0, "screen": 1.6, "screen_game": 2.6, "screen_laptop": 2.2, "led_blue": 3.0, "kb_game": .5, "foliage": 1.0}
-ALPHA = {"glass": .16, "frosted": .8, "water_bottle": .38}
-MASK = {"perforated", "fan_grille"}
+ALPHA = {"glass": .16, "frosted": .8, "water_bottle": .34, "water": .22, "bag_film": .86}
+MASK = {"perforated"}
+BLEND = {"dust"}
 
 
 def build(D, tex_dir):
+    from . import textures
+    for k in textures.DETAIL:
+        bpy.data.images.load(f"{tex_dir}/{k}.png", check_existing=True)
     for name, (c, rough, metal, tex, size) in table(D).items():
         m = bpy.data.materials.new(name)
         m.use_nodes = True
@@ -117,6 +176,9 @@ def build(D, tex_dir):
         if tex:
             src = nt.nodes.new("ShaderNodeTexImage")
             src.image = bpy.data.images.load(f"{tex_dir}/{tex}.png", check_existing=True)
+            uvn = nt.nodes.new("ShaderNodeUVMap")
+            uvn.uv_map = "UVMap"
+            nt.links.new(uvn.outputs[0], src.inputs[0])
             nt.links.new(src.outputs["Color"], b.inputs["Base Color"])
             TEX[name] = size
         if name in EMIT:
@@ -127,5 +189,61 @@ def build(D, tex_dir):
         if name in ALPHA:
             b.inputs["Alpha"].default_value = ALPHA[name]
             m.surface_render_method = "BLENDED"
+        if name not in PLAIN:
+            detail_nodes(nt, b, src, name, col, rough, size or (1, 1))
+        if name in BLEND:
+            m.surface_render_method = "BLENDED"
+            nt.links.new(src.outputs["Alpha"], b.inputs["Alpha"])
         if name in MASK:
             nt.links.new(src.outputs["Alpha"], b.inputs["Alpha"])
+
+
+def detail_nodes(nt, b, src, name, col, rough, size):
+    """给渲染用的节点；网页端在 world.ts 里按 manifest.details 挂同样的贴图。"""
+    d = bpy.data.images
+
+    def tex(img, scale, data=True):
+        uv = nt.nodes.new("ShaderNodeUVMap")
+        uv.uv_map = "UVMap"
+        mp = nt.nodes.new("ShaderNodeMapping")
+        mp.inputs["Scale"].default_value = (size[0] / scale, size[1] / scale, 1)
+        t = nt.nodes.new("ShaderNodeTexImage")
+        t.image = d[img + ".png"]
+        if data:
+            t.image.colorspace_settings.name = "Non-Color"
+        nt.links.new(uv.outputs[0], mp.inputs[0])
+        nt.links.new(mp.outputs[0], t.inputs[0])
+        return t
+
+    n_, s_, k_ = DETAIL.get(name, ("n_smooth", .2, .3))
+    nm = nt.nodes.new("ShaderNodeNormalMap")
+    nm.uv_map = "UVMap"
+    nm.inputs["Strength"].default_value = k_
+    nt.links.new(tex(n_, s_).outputs[0], nm.inputs["Color"])
+    nt.links.new(nm.outputs[0], b.inputs["Normal"])
+    sep = nt.nodes.new("ShaderNodeSeparateColor")
+    nt.links.new(tex("smudge", .8).outputs[0], sep.inputs[0])
+    mul = nt.nodes.new("ShaderNodeMath")
+    mul.operation = "MULTIPLY"
+    mul.inputs[1].default_value = rough
+    nt.links.new(sep.outputs["Green"], mul.inputs[0])
+    nt.links.new(mul.outputs[0], b.inputs["Roughness"])
+    if src is None:
+        mx = nt.nodes.new("ShaderNodeMix")
+        mx.data_type, mx.blend_type = "RGBA", "MULTIPLY"
+        mx.inputs[0].default_value = 1
+        mx.inputs[6].default_value = col
+        nt.links.new(tex("wear", .6, False).outputs[0], mx.inputs[7])
+        nt.links.new(mx.outputs[2], b.inputs["Base Color"])
+
+
+def details(D):
+    """网页用的细节表：材质名 -> 法线图、相对 UV0 的重复次数、强度。"""
+    out = {}
+    for name, (c, rough, metal, tx, size) in table(D).items():
+        if name in PLAIN:
+            continue
+        n_, s_, k_ = DETAIL.get(name, ("n_smooth", .2, .3))
+        w, h = (size or (1, 1))[:2]
+        out[name] = dict(n=n_, r=[round(w / s_, 3), round(h / s_, 3)], k=k_, s=[round(w / .8, 3), round(h / .8, 3)], flat=tx is None, w=[round(w / .6, 3), round(h / .6, 3)])
+    return out

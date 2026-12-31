@@ -5,6 +5,7 @@ import numpy as np
 from mathutils import Matrix, Vector
 
 OBJECTS = []
+TEX_SIZE = {}
 COLLIDERS = []
 
 
@@ -22,20 +23,27 @@ class Mesh:
     def __init__(self, name, pivot=(0, 0, 0), props=None, atlas="room"):
         self.name, self.pivot = name, Vector(pivot)
         self.v, self.f, self.uv, self.m, self.s, self.lm = [], [], [], [], [], []
+        self.n = []
         self.mats = []
         self.M = Matrix.Identity(4)
         self.props = props or {}
         self.atlas = atlas
 
     # ---- 底层 ----
-    def add(self, verts, faces, mat, smooth=False, uvs=None, lm=None):
-        """uvs：贴图坐标（米）；lm：光照贴图展开坐标（米），给了就不再自动拆分。"""
+    def add(self, verts, faces, mat, smooth=False, uvs=None, lm=None, nrm=None):
+        """uvs：贴图坐标（米）；lm：光照贴图展开坐标（米），给了就不再自动拆分；nrm：逐顶点法线。"""
         base = len(self.v)
         if mat not in self.mats:
             self.mats.append(mat)
         mi = self.mats.index(mat)
         flip = self.M.determinant() < 0
         self.v += [self.M @ Vector(p) for p in verts]
+        if nrm is None:
+            self.n += [(0, 0, 0)] * len(verts)
+        else:
+            R = self.M.to_3x3().inverted().transposed()
+            self.n += [tuple((R @ Vector(q)).normalized()) for q in nrm]
+            smooth = True
         for i, f in enumerate(faces):
             f = list(f)
             uv = list(uvs[i]) if uvs is not None else None
@@ -77,7 +85,7 @@ class Mesh:
             v = [(x, y, z) for z in (z0, z1) for y in (y0, y1) for x in (x0, x1)]
             f = [(0, 2, 3, 1), (4, 5, 7, 6), (0, 1, 5, 4), (2, 6, 7, 3), (0, 4, 6, 2), (1, 3, 7, 5)]
             return self.add(v, f, mat)
-        v, idx = [], {}
+        v, idx, nn = [], {}, []
         L, H = (x0, y0, z0), (x1, y1, z1)
         for sx in (0, 1):
             for sy in (0, 1):
@@ -87,6 +95,7 @@ class Mesh:
                         p = [(H if s[i] else L)[i] + (0 if i == ax else (-d if s[i] else d)) for i in range(3)]
                         idx[s, ax] = len(v)
                         v.append(p)
+                        nn.append([(1 if s[i] else -1) if i == ax else 0 for i in range(3)])
         f = []
 
         def quad(ids, n):
@@ -118,7 +127,8 @@ class Mesh:
                     quad([idx[k0, o[0]], idx[k1, o[0]], idx[k1, o[1]], idx[k0, o[1]]], n)
         for s in [(a_, b_, c_) for a_ in (0, 1) for b_ in (0, 1) for c_ in (0, 1)]:
             quad([idx[s, 0], idx[s, 1], idx[s, 2]], [1 if k else -1 for k in s])
-        return self.add(v, f, mat)
+        # 倒角顶点沿用大面的法线：少量面就能得到圆润的棱边高光
+        return self.add(v, f, mat, nrm=nn)
 
     def tube(self, pts, r, mat, seg=8, closed=False, caps=True, r2=None):
         P = [Vector(p) for p in pts]
@@ -150,8 +160,8 @@ class Mesh:
                 lm.append([(k * w, l0), ((k + 1) * w, l0), ((k + 1) * w, length), (k * w, length)])
         self.add(v, f, mat, smooth=True, lm=lm)
         if caps and not closed:
-            self.add(v[:seg], [tuple(range(seg))[::-1]], mat)
-            self.add(v[-seg:], [tuple(range(seg))], mat)
+            self.add([tuple(p) for p in v[:seg]], [tuple(range(seg))[::-1]], mat)
+            self.add([tuple(p) for p in v[-seg:]], [tuple(range(seg))], mat)
         return self
 
     def cyl(self, p0, p1, r, mat, seg=16, r2=None):
@@ -261,8 +271,34 @@ class Mesh:
                     uv.append(t if k == 0 else t[::-1])
         return self.add(v, f, mat, True, uv, uv)
 
+    def molding(self, path, prof, mat, closed=True, up=(0, 0, 1)):
+        """沿折线扫出线条，拐角按斜接处理。prof: [(离开路径的法向距离, 沿 up 的高度)...]"""
+        P = [Vector(p) for p in path]
+        n, u = len(P), Vector(up).normalized()
+        v = []
+        for i in range(n):
+            a = (P[i] - P[i - 1]) if (closed or i) else (P[1] - P[0])
+            b = (P[(i + 1) % n] - P[i]) if (closed or i < n - 1) else (P[i] - P[i - 1])
+            na, nb = u.cross(a).normalized(), u.cross(b).normalized()
+            d = (na + nb)
+            d = d / max(d.dot(na), .2)
+            v += [P[i] + d * o + u * h for o, h in prof]
+        k = len(prof)
+        f = []
+        for i in range(n if closed else n - 1):
+            j = (i + 1) % n
+            for q in range(k - 1):
+                f.append((i * k + q, i * k + q + 1, j * k + q + 1, j * k + q))
+        return self.add(v, f, mat)
+
+    def raw(self, V, F, mat, smooth=True, uv=None, lm=True):
+        """现成网格：uv 为逐顶点展开坐标（米）。"""
+        U = [[tuple(uv[i]) for i in f] for f in F] if uv is not None else None
+        return self.add([tuple(p) for p in V], [tuple(int(i) for i in f) for f in F], mat, smooth, U, U if lm else None)
+
     # ---- 输出 ----
-    def done(self, tex_size):
+    def done(self, tex_size=None):
+        tex_size = TEX_SIZE if tex_size is None else tex_size
         me = bpy.data.meshes.new(self.name)
         me.from_pydata([v - self.pivot for v in self.v], [], self.f)
         ob = bpy.data.objects.new(self.name, me)
@@ -272,6 +308,8 @@ class Mesh:
             me.materials.append(bpy.data.materials[m])
         me.polygons.foreach_set("material_index", self.m)
         me.polygons.foreach_set("use_smooth", self.s)
+        if any(q != (0, 0, 0) for q in self.n):
+            me.normals_split_custom_set([self.n[l.vertex_index] for l in me.loops])
         layer = me.uv_layers.new(name="UVMap")
         for poly, uv in zip(me.polygons, self.uv):
             t = tex_size.get(self.mats[poly.material_index], (1, 1))
