@@ -54,6 +54,14 @@ function patchShaders(m: Manifest) {
   if (c === lm) console.warn('three.js 着色器结构有变化，表面细节未生效');
   chunk.lights_fragment_maps = c;
 
+  // 抗锯齿时，边缘像素的贴图坐标会被外推到三角形外面，正好采到隔壁别的物体的光照，接缝上就出现断断续续的黑线。
+  // centroid 让坐标始终落在三角形里面。
+  for (const k of ['uv_pars_vertex', 'uv_pars_fragment']) {
+    const u = chunk[k].replace('varying vec2 vLightMapUv;', 'centroid varying vec2 vLightMapUv;');
+    if (u === chunk[k]) console.warn('three.js 着色器结构有变化，接缝处理未生效');
+    chunk[k] = u;
+  }
+
   // 和 Blender 里出图用的 AgX“中高对比”接近
   const tm = chunk.tonemapping_pars_fragment;
   const e = tm.replace('color = agxDefaultContrastApprox( color );', `color = agxDefaultContrastApprox( color );
@@ -114,7 +122,8 @@ export async function loadWorld(renderer: THREE.WebGLRenderer, lite: boolean, pr
     t.flipY = false;
     t.colorSpace = THREE.SRGBColorSpace;
     t.channel = 1;
-    t.anisotropy = 2;
+    t.generateMipmaps = false; // 缩小图会把相邻小块的光混在一起；光照本来就平滑，不需要
+    t.minFilter = THREE.LinearFilter;
     lights[n] = t;
     lit++;
     tick();
@@ -206,6 +215,11 @@ export async function loadWorld(renderer: THREE.WebGLRenderer, lite: boolean, pr
     if (m.transparent) {
       m.depthWrite = false;
       m.envMapIntensity = 0.7;
+    } else {
+      // 几乎正侧对着镜头的面深度变化极陡，会从接缝里抢到前面来，露出薄布里层、拼缝侧面的暗色，看着就是断断续续的细黑线。
+      // 按坡度把它们往后推一个像素，正对镜头的面不受影响。
+      m.polygonOffset = true;
+      m.polygonOffsetFactor = 1;
     }
     return m;
   }
