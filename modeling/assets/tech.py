@@ -1,7 +1,6 @@
 """键盘、鼠标、笔记本、显示器。键帽是一颗一颗的，留空字符。"""
 import math
 from lib.geom import Mesh, at, rot, rrect
-from lib.sim import organic
 
 # 各排键宽（以一个字母键为 1）；负数是空隙
 FULL = [
@@ -142,20 +141,50 @@ def laptop(m, M, open_deg=108, screen="screen", body="black", gaming=False):
 
 
 def mouse(m, M, mat="white"):
-    def build(q):
-        with q.under(at(0, 0, .014)):
-            q.pillow((.062, .118, .044), "x", 18, 2.8)
-        q.box((-.026, -.05, .002), (.026, .05, .012), "x", .006)
+    """无线鼠标：连续曲面外壳、左右键分缝、滚轮、侧键、底部脚贴"""
+    from math import pi, sin, cos, exp
+    from lib.geom import spline
+    ny, na, Ln = 40, 30, .0615
 
-    V, F = organic("mouse", build, .0022, 6, 2600)
+    def S(t, a, off=0.0):
+        """t：-1 尾 … 1 头；a：0 右侧底边 … pi 左侧底边"""
+        e = max(0, 1 - abs(t) ** 3.4)
+        w = (.0318 - .0040 * exp(-((t - .12) / .34) ** 2)) * e ** .42
+        h = .0385 * (1 - .20 * (t + .22) ** 2) * (e ** (.60 if t > 0 else .52))
+        c, q = cos(a), sin(a)
+        x = w * math.copysign(abs(c) ** .80, c)
+        z = .0035 + h * max(0, q) ** .72
+        k = 1 + off / .034
+        return x * k, Ln * t * (1 + .3 * off / Ln), .0035 + (z - .0035) * k + off * .4
+
+    T = [math.sin(pi / 2 * (2 * i / ny - 1)) * .9995 for i in range(ny + 1)]
     with m.under(M):
-        m.raw(V, F, mat, True)
-        m.box((-.0008, .004, .030), (.0008, .058, .0338), "gasket", 0)
-        m.lathe([(0, -.004), (.008, -.004), (.0095, -.002), (.0095, .002), (.008, .004), (0, .004)], "dark_grey", 18, (0, 0, 0)) if False else None
-        with m.under(at(0, .034, .0285) @ rot("Y", 90)):
-            m.lathe([(0, -.0035), (.0072, -.0035), (.0082, -.002), (.0082, .002), (.0072, .0035), (0, .0035)], "dark_grey", 20)
-        for y in (-.012, .010):
-            m.box((-.0315, y - .009, .017), (-.0285, y + .009, .0215), "grey_leg", .001)
+        V = [S(t, pi * k / na) for t in T for k in range(na + 1)]
+        W = na + 1
+        m.add(V, [(i * W + k, i * W + k + 1, (i + 1) * W + k + 1, (i + 1) * W + k)[::-1] for i in range(ny) for k in range(na)], mat, True)
+        # 底壳：内收一圈阴影缝，再落到底板
+        ring = [S(t, 0) for t in T] + [S(t, pi) for t in T[::-1]]
+        lo = [(x * .965, y * .985, .0008) for x, y, z in ring]
+        n = len(ring)
+        m.add([(x, y, .0035) for x, y, z in ring] + lo, [(i, (i + 1) % n, n + (i + 1) % n, n + i)[::-1] for i in range(n)] + [tuple(range(n, 2 * n))], "offwhite", True)
+        for y in (-.044, .044):
+            m.box((-.014, y - .004, 0), (.014, y + .004, .001), "dark_grey", .0004)
+        # 分缝
+        m.tube([S(t, pi / 2, .00005) for t in [.10 + .86 * k / 24 for k in range(25)]], .00055, "gasket", 5)
+        for s in (-1, 1):
+            m.tube([S(t, pi / 2 - s * (pi / 2 - .62 + .22 * (1 - (t + .1) / 1.05)), .00005) for t in [-.10 + 1.04 * k / 30 for k in range(31)]], .00050, "gasket", 5)
+        m.tube([S(-.10, a, .00005) for a in [.84 + (pi - 1.68) * k / 20 for k in range(21)]], .00050, "gasket", 5)
+        # 滚轮槽和滚轮
+        c = S(.46, pi / 2)
+        m.sheet(lambda u, v: (lambda p: ((u - .5) * .0082, p[1], p[2] + .0002))(S(.27 + .38 * v, pi / 2)), 2, 8, "gasket", .0004)
+        with m.under(at(0, c[1], c[2] - .0048) @ rot("Y", 90)):
+            m.lathe([(0, -.0030), (.0070, -.0030), (.0080, -.0018), (.0080, .0018), (.0070, .0030), (0, .0030)], "dark_grey", 28)
+            for k in range(28):
+                a = k * 2 * pi / 28
+                m.cyl((.0080 * cos(a), .0080 * sin(a), -.0017), (.0080 * cos(a), .0080 * sin(a), .0017), .00035, "rubber", 4)
+        # 侧键
+        for a0, a1 in ((-.18, .10), (.13, .41)):
+            m.sheet(lambda u, v: S(a0 + (a1 - a0) * u, pi - .42 - .20 * v, .0007), 6, 3, "grey_leg", .0010)
 
 
 def monitor(m, M, screen="screen_game"):

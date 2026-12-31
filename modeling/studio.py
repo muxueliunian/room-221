@@ -55,7 +55,7 @@ for name in a.names:
     next(n for n in w.node_tree.nodes if n.type == "BACKGROUND").inputs[0].default_value = (.32, .33, .35, 1)
     for loc, e, s in (((-2.2, -2.0, 3.2), 95, 1.6), ((2.8, -.6, 1.8), 34, 1.2), ((.4, 3.0, 2.6), 60, 1.0)):
         d = bpy.data.lights.new("l", "AREA")
-        d.energy, d.size = e * r * r * 1.4, s * r
+        d.energy, d.size = e * r * r * .95, s * r
         o = bpy.data.objects.new("l", d)
         o.location = c + Vector(loc) * r
         o.rotation_euler = (c - o.location).to_track_quat("-Z", "Y").to_euler()

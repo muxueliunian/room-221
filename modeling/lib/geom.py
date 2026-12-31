@@ -342,6 +342,17 @@ def collide(x0, y0, x1, y1, z0=0.0, z1=2.0, tag="static"):
                           y1=round(max(y0, y1), 3), z0=round(z0, 3), z1=round(z1, 3), tag=tag))
 
 
+def spline(pts, k=5, closed=False):
+    """Catmull-Rom 样条加密折线，提手、电线、弯管用。"""
+    P, n, out = [tuple(p) for p in pts], len(pts), []
+    for i in range(n if closed else n - 1):
+        a, b, c, d = (P[(i + j) % n] if closed else P[min(max(i + j, 0), n - 1)] for j in (-1, 0, 1, 2))
+        for q in range(k):
+            t = q / k
+            out.append(tuple(.5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t * t + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t ** 3) for j in range(3)))
+    return out if closed else out + [P[-1]]
+
+
 def arc(c, r, a0, a1, n, plane="xz"):
     """圆弧点列，角度制。"""
     out = []

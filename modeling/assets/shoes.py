@@ -17,8 +17,9 @@ def _dense(k):
     return s, *(Pc(y, [q[i] for q in LAST])(s) for i in (1, 2, 3))
 
 
-def outline(e=0.0, n=52):
+def outline(e=0.0, n=0):
     """鞋底外轮廓，内侧略直、外侧略鼓"""
+    n = n or QN[0]
     y, w, _, _ = _dense(n)
     R = [(w_ + e + .003 * math.sin((y_ + .14) * 11), y_) for y_, w_ in zip(y, w)]
     Lf = [(-(w_ + e) * (.97 if y_ < .02 else 1.0), y_) for y_, w_ in zip(y, w)]
@@ -32,12 +33,16 @@ def outline(e=0.0, n=52):
     return q
 
 
+QN = [52]     # 当前鞋的轮廓分段数，精简版更少
+
+
 def rise(y):
     return float(np.interp(y, [q[0] for q in LAST], [q[3] for q in LAST]))
 
 
-def slab(m, e0, e1, z0, z1, mat, n=52):
+def slab(m, e0, e1, z0, z1, mat, n=0):
     """跟着前后翘起的一层鞋底，上下外扩不同"""
+    n = n or QN[0]
     a, b = outline(e0, n), outline(e1, n)
     k = len(a)
     mid = outline((e0 + e1) / 2 + .0012, n)
@@ -51,8 +56,10 @@ def slab(m, e0, e1, z0, z1, mat, n=52):
         m.add(VV, ff if fl else [q[::-1] for q in ff], mat, False)
 
 
-def shoe(m, M, upper="shoe_white", sole="sole", out="rubber", accent=None, toe=None, heel=None, lace="lace", lining="lining", kind="court", s=1.0):
+def shoe(m, M, upper="shoe_white", sole="sole", out="rubber", accent=None, toe=None, heel=None, lace="lace", lining="lining", kind="court", s=1.0, q=1.0, bulk=1.0):
     """kind: court 平底板鞋 / runner 跑鞋 / slip 无鞋带。鞋头朝局部 +y，长约 0.29。"""
+    QN[0] = max(18, int(52 * q))
+    ls = 6 if q > .8 else 4
     with m.under(M @ at(0, 0, 0)):
         with m.under(rot("Z", 0) @ __import__("mathutils").Matrix.Scale(s, 4)):
             base = .030 if kind == "court" else .034
@@ -63,8 +70,10 @@ def shoe(m, M, upper="shoe_white", sole="sole", out="rubber", accent=None, toe=N
                 seam(m, [(x, y, base - .009 + rise(y)) for x, y in outline(.0048)], .0006, lining, 4, True)
             else:
                 slab(m, .0052, .0040, .012, .018, accent or sole)
-            nst, na = 46, 13
+            nst, na = max(24, int(46 * q)), max(8, int(13 * q))
             Y, Wd, H, Rz = _dense(nst)
+            H = base + (H - base) * bulk
+            Wd = Wd * (1 + (bulk - 1) * .25)
             t0, t1 = -.010, .058                                     # 鞋舌口的范围
 
             def gap(y):
@@ -103,9 +112,9 @@ def shoe(m, M, upper="shoe_white", sole="sole", out="rubber", accent=None, toe=N
                         for k in range(na - 1):
                             if inner and ym > .07:
                                 continue
-                            q = (i * na + k, (i + 1) * na + k, (i + 1) * na + k + 1, i * na + k + 1)
+                            qd = (i * na + k, (i + 1) * na + k, (i + 1) * na + k + 1, i * na + k + 1)
                             if (side > 0) != inner:
-                                q = q[::-1]
+                                qd = qd[::-1]
                             mt = lining if inner else upper
                             if not inner:
                                 if toe and ym > .092:
@@ -114,8 +123,8 @@ def shoe(m, M, upper="shoe_white", sole="sole", out="rubber", accent=None, toe=N
                                     mt = heel
                             mats.setdefault(mt, ([], {}))
                             L_, D_ = mats[mt]
-                            L_.append(tuple(D_.setdefault((side, inner, j), len(D_)) for j in q))
-                            for j in q:
+                            L_.append(tuple(D_.setdefault((side, inner, j), len(D_)) for j in qd))
+                            for j in qd:
                                 mats[mt] = (L_, D_)
                                 mats.setdefault("_v", {})[(side, inner, j)] = V[j]
             vs = mats.pop("_v")
@@ -142,7 +151,7 @@ def shoe(m, M, upper="shoe_white", sole="sole", out="rubber", accent=None, toe=N
                 x = (u - .5) * (.028 + .014 * v)
                 return x, y, z - 9 * x * x
 
-            m.sheet(tongue, 8, 14, upper if kind == "court" else lining, .004)
+            m.sheet(tongue, int(3 + 5 * q), int(5 + 9 * q), upper if kind == "court" else lining, .004)
             # 鞋眼和鞋带
             if kind != "slip":
                 rows = np.linspace(t1 - .008, t0 + .001, 5)
@@ -159,24 +168,24 @@ def shoe(m, M, upper="shoe_white", sole="sole", out="rubber", accent=None, toe=N
                 for a, b in zip(pt[:-1], pt[1:]):
                     for sd in (-1, 1):
                         top = max(a[2], b[2]) + .004
-                        m.tube([(sd * a[0], a[1], a[2]), (sd * a[0] * .45, a[1] * .7 + b[1] * .3, top + sd * .0006), (-sd * b[0] * .45, a[1] * .3 + b[1] * .7, top - sd * .0006 + .001), (-sd * b[0], b[1], b[2])], L_, lace, 6)
+                        m.tube([(sd * a[0], a[1], a[2]), (sd * a[0] * .45, a[1] * .7 + b[1] * .3, top + sd * .0006), (-sd * b[0] * .45, a[1] * .3 + b[1] * .7, top - sd * .0006 + .001), (-sd * b[0], b[1], b[2])], L_, lace, ls)
                 a = pt[0]
-                m.tube([(-a[0], a[1], a[2]), (0, a[1], a[2] + .004), (a[0], a[1], a[2])], L_, lace, 6)
+                m.tube([(-a[0], a[1], a[2]), (0, a[1], a[2] + .004), (a[0], a[1], a[2])], L_, lace, ls)
                 # 蝴蝶结
                 c = (0, pt[-1][1] - .004, pt[-1][2] + .0095)
                 for sd in (-1, 1):
-                    m.tube([(c[0] + sd * r_ * math.cos(t), c[1] + .013 * math.sin(t) + sd * .002, c[2] + z_) for r_, t, z_ in ((.0, 0, 0), (.016, .55, .003), (.032, .45, 0), (.038, .0, -.006), (.030, -.5, -.005), (.014, -.55, .001), (0, 0, 0))], L_ * .92, lace, 6)
-                    m.tube([c, (sd * .010, c[1] + .012, c[2] + .001), (sd * .024, c[1] + .030, c[2] - .012), (sd * .030, c[1] + .046, c[2] - .024)], L_ * .92, lace, 6)
+                    m.tube([(c[0] + sd * r_ * math.cos(t), c[1] + .013 * math.sin(t) + sd * .002, c[2] + z_) for r_, t, z_ in ((.0, 0, 0), (.016, .55, .003), (.032, .45, 0), (.038, .0, -.006), (.030, -.5, -.005), (.014, -.55, .001), (0, 0, 0))], L_ * .92, lace, ls)
+                    m.tube([c, (sd * .010, c[1] + .012, c[2] + .001), (sd * .024, c[1] + .030, c[2] - .012), (sd * .030, c[1] + .046, c[2] - .024)], L_ * .92, lace, ls)
                 m.tube([(c[0] - .004, c[1], c[2] + .001), (c[0] + .004, c[1], c[2] + .0015)], .0032, lace, 7)
             # 车缝线
             for sd in (-1, 1):
                 for frac in (.36,):
-                    ln = [sec(i, sd, -.0006)[int(frac * (na - 1))] for i in range(2, nst - 5)]
+                    ln = [sec(i, sd, -.0006)[int(frac * (na - 1))] for i in range(2, nst - max(2, int(5 * q)))]
                     seam(m, ln, .0006, lining if kind == "court" else (accent or lining), 4)
                 ln = [(sd * (x + .0085), y, z - .0015) for x, y, z in pt] if kind != "slip" else []
                 seam(m, ln, .0006, lining, 4)
             i = int(np.argmin(abs(Y - .088)))
-            for dy in (0, 3):
+            for dy in ((0, 3) if q > .8 else (0,)):
                 a, b = sec(i - dy, 1, -.0006), sec(i - dy, -1, -.0006)
                 m.tube(a[3:] + b[3:-1][::-1], .0006, lining if kind == "court" else upper, 4)
 
@@ -238,9 +247,9 @@ def slide(m, M, mat="eva", tread="eva", bumps=True):
                     m.tube([tuple(c0), tuple(c0 + nrm * .0035)], .0052, mat, 6, r2=.0022)
 
 
-COURT = dict(upper="shoe_white", sole="shoe_white", out="sole", accent="dark_grey", lining="lining")
-PLAIN_W = dict(upper="shoe_white", sole="sole", out="bristle", heel="shoe_knit")
+COURT = dict(bulk=1.34, upper="shoe_white", sole="shoe_white", out="sole", accent="dark_grey", lining="lining")
+PLAIN_W = dict(bulk=1.34, upper="shoe_white", sole="sole", out="bristle", heel="shoe_knit")
 RUN_G = dict(upper="shoe_knit", sole="sole", out="dark_grey", accent="lining", kind="runner", lace="lace")
-RUN_C = dict(upper="shoe_white", sole="book_blue", out="mint", accent="mint", toe="shoe_knit", kind="runner")
-PANDA = dict(upper="shoe_white", sole="shoe_white", out="shoe_white", toe="shoe_black", heel="shoe_black", accent="shoe_black", lace="shoe_black")
+RUN_C = dict(bulk=1.25, upper="shoe_white", sole="book_blue", out="mint", accent="mint", toe="shoe_knit", kind="runner")
+PANDA = dict(bulk=1.34, upper="shoe_white", sole="shoe_white", out="shoe_white", toe="shoe_black", heel="shoe_black", accent="shoe_black", lace="shoe_black")
 BLACK = dict(upper="shoe_black", sole="shoe_black", out="rubber", kind="runner", lace="shoe_black", lining="dark_grey", accent="dark_grey")

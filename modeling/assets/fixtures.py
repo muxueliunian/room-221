@@ -173,7 +173,7 @@ def lever(m, M, plate=(.030, .19), L=.125, mat="alu", key=True):
     with m.under(M):
         w, h = plate
         with m.under(rot("X", -90)):
-            with m.under(at(0, -h * .10 if key else 0, 0)):
+            with m.under(at(0, h * .10 if key else 0, 0)):
                 m.prism(rrect(w, h, w * .22, 4), .0068, mat, .0018, True)
         m.cyl((0, .006, 0), (0, .017, 0), .0112, mat, 22)
         m.cyl((0, .015, 0), (0, .044, 0), .0078, mat, 18)
@@ -182,7 +182,7 @@ def lever(m, M, plate=(.030, .19), L=.125, mat="alu", key=True):
             z = -h * .10 - h * .25
             m.cyl((0, .006, z), (0, .0105, z), .0085, "chrome", 20)
             m.box((-.0010, .0102, z - .0045), (.0010, .0112, z + .0045), "gasket", 0)
-        for z in (-h * .10 - h * .43, -h * .10 + h * .43) if key else (-h * .42, h * .42):
+        for z in (-h * .10 - h * .40, -h * .10 + h * .40) if key else (-h * .42, h * .42):
             m.cyl((0, .0064, z), (0, .0078, z), .0030, "chrome", 10)
 
 

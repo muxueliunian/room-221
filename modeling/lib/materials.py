@@ -40,10 +40,23 @@ def table(D):
         screen_game=((255, 255, 255), .3, 0, "screen_game", (1, 1)),
         screen_laptop=((255, 255, 255), .3, 0, "screen_laptop", (1, 1)),
         led_blue=((96, 170, 255), .5, 0, None, None),
+        mirror=((206, 214, 216), .03, 1.0, None, None),
+        lid_glass=((38, 40, 44), .08, 0, None, None),
+        mop_navy=((46, 54, 92), .98, 0, None, None),
+        mop_white=((206, 208, 214), .98, 0, None, None),
+        page=((232, 226, 210), .95, 0, None, None),
+        book_white=((226, 226, 222), .5, 0, None, None),
+        book_teal=((74, 128, 130), .5, 0, None, None),
+        book_cream=((222, 206, 172), .6, 0, None, None),
+        bag_dark=((58, 34, 30), .6, 0, None, None),
+        fluff=((214, 206, 196), 1, 0, None, None),
+        rack_black=((30, 31, 34), .55, 0, None, None),
+        edge_band=((188, 180, 168), .55, 0, None, None),
         steel_tread=((92, 98, 104), .5, .3, None, None),
         weld=((62, 68, 74), .6, .35, None, None),
         bolt=((150, 152, 154), .35, .8, None, None),
         rubber=((34, 35, 37), .85, 0, None, None),
+        mat_pile=((54, 56, 60), 1, 0, None, None),
         gasket=((30, 31, 33), .8, 0, None, None),
         jacket=((27, 28, 32), .72, 0, None, None),
         jacket_trim=((44, 46, 50), .5, .2, None, None),
@@ -135,10 +148,10 @@ def table(D):
 DETAIL = {}
 for names, d in {
     "wall ceiling": ("n_plaster", .9, .5),
-    "steel steel_plate weld grey_leg alu white_frame cream_frame dark_grey": ("n_powder", .10, .5),
+    "steel steel_plate weld grey_leg white_frame cream_frame dark_grey": ("n_powder", .10, .5),
     "steel_tread": ("n_tread", .06, 1.0),
     "curtain canopy night navy grey_cloth duvet plaid_blue sheet_teal pillow_cream cushion_pink cream_cloth khaki": ("n_weave", .035, .7),
-    "stripes towel_blue": ("n_terry", .05, 1.2),
+    "stripes towel_blue fluff mat_pile": ("n_terry", .05, 1.2),
     "plaid_blanket hoodie sweater shoe_knit": ("n_knit", .035, .9),
     "jacket": ("n_wrinkle", .22, .55),
     "bag_film": ("n_wrinkle", .12, .9),
@@ -150,7 +163,7 @@ for names, d in {
 }.items():
     for n in names.split():
         DETAIL[n] = d
-PLAIN = {"tube_light", "foliage", "screen", "screen_game", "screen_laptop", "led_blue", "glass", "frosted", "dark_glass", "water_bottle", "water", "dust", "chrome", "gasket"}
+PLAIN = {"tube_light", "foliage", "screen", "screen_game", "screen_laptop", "led_blue", "glass", "frosted", "dark_glass", "water_bottle", "water", "dust", "chrome", "gasket", "mirror", "lid_glass", "ceramic"}
 
 EMIT = {"tube_light": 14.0, "screen": 1.6, "screen_game": 2.6, "screen_laptop": 2.2, "led_blue": 3.0, "kb_game": .5, "foliage": 1.0}
 ALPHA = {"glass": .16, "frosted": .8, "water_bottle": .34, "water": .22, "bag_film": .86}

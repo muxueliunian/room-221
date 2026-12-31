@@ -61,8 +61,8 @@ def terrazzo():
             for _ in range(count):
                 for _t in range(40):
                     x, y = rng.uniform(0, n, 2)
-                    q = r * rng.uniform(.7, 1.35)
-                    if all(min(abs(x - a), n - abs(x - a)) ** 2 + min(abs(y - b), n - abs(y - b)) ** 2 > ((q + e) * (gapk if e > 14 and q > 14 else 1.25)) ** 2 for a, b, e in placed):
+                    q = r * 1.42 * rng.uniform(.7, 1.35)
+                    if all(min(abs(x - a), n - abs(x - a)) ** 2 + min(abs(y - b), n - abs(y - b)) ** 2 > ((q + e) * (gapk * .8 if e > 20 and q > 20 else 1.2)) ** 2 for a, b, e in placed):
                         break
                 placed.append((x, y, q))
                 m = int(rng.integers(5, 8))
@@ -94,9 +94,9 @@ def small_white_tile():
     c = n // 3
     y, x = np.mgrid[0:n, 0:n]
     e = np.minimum(np.minimum(x % c, c - x % c), np.minimum(y % c, c - y % c))
-    a -= (np.exp(-e / 2.0) * 34)[..., None]
+    a -= (np.exp(-e / 1.6) * 15)[..., None]
     inner = np.abs(e - 16)
-    a -= (np.exp(-inner / 1.6) * 6)[..., None]
+    a -= (np.exp(-inner / 2.2) * 4)[..., None]
     return img(a)
 
 

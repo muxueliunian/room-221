@@ -34,7 +34,7 @@ def edge_count(F, nt):
     return len(np.intersect1d(F[:nt], F[nt:]))
 
 
-def inflate(outline, h, thick, lam=.05, lines=(), wrinkle=.0022, freq=34, flange=0.0, sag=0.0, seed=0):
+def inflate(outline, h, thick, lam=.05, lines=(), wrinkle=.0022, freq=34, flange=0.0, sag=0.0, seed=0, lump=1.0):
     """按离缝线的距离鼓起来的软包，边缘带放射状细褶。用于枕头、坐垫这类规整的东西。"""
     V, F, uv, sew, nt = two_layer(outline, h, .001, lines)
     nb = edge_count(F, nt)
@@ -54,7 +54,7 @@ def inflate(outline, h, thick, lam=.05, lines=(), wrinkle=.0022, freq=34, flange
     per = np.abs(uv[:, 0]) * 1.0 + np.abs(uv[:, 1])
     w = np.sin(S[j][:, 0] * freq * 5 + S[j][:, 1] * freq * 4.3 + ph[0]) * np.exp(-d / (lam * .8)) * np.minimum(1, d / (h * .8))
     big = .10 * np.sin(uv[:, 0] * 11 + ph[1]) * np.cos(uv[:, 1] * 8 + ph[2]) + .06 * np.sin(uv[:, 0] * 23 + uv[:, 1] * 17 + ph[3])
-    z = thick / 2 * t ** .62 * (1 + big) + wrinkle * w + .0012
+    z = thick / 2 * t ** .62 * (1 + big * lump) + wrinkle * w + .0012
     z -= sag * np.exp(-((uv[:, 0] / .10) ** 2 + (uv[:, 1] / .12) ** 2))
     P = V.copy()
     sg = np.where(np.arange(len(V)) < len(V) - (len(V) - nb) // 2, 1, -1)
@@ -93,7 +93,7 @@ def pink_cushion(m, M):
     w, h = .36, .62
     e = .022
     inner = rrect_pts(w - 2 * e, h - 2 * e, .03)
-    P, F, uv, nt = inflate(rrect_pts(w, h, .025), .0125, .125, .05, [inner + [inner[0]]], flange=e, seed=3)
+    P, F, uv, nt = inflate(rrect_pts(w, h, .025), .0105, .165, .06, [inner + [inner[0]]], flange=e, seed=3, lump=1.7, wrinkle=.0042, freq=26)
     # 奶油色拼布：弧形月牙
     c = uv[F].mean(1)
     k = (((c[:, 0] - .02) / .125) ** 2 + ((c[:, 1] + .205) / .075) ** 2 < 1) & (c[:, 1] > -.235 + .25 * abs(c[:, 0]) ** 1.5)
@@ -125,11 +125,11 @@ def lounge_back(m, M):
 
 
 # ---------- 被子 ----------
-def duvet(m, key, M, size, solids, mat="duvet", folds=(1.5, 1.2), seed=0, squeeze=(.62, .66), p=3.4, frames=52):
+def duvet(m, key, M, size, solids, mat="duvet", folds=(1.5, 1.2), seed=0, squeeze=(.62, .66), p=2.1, frames=56):
     """带厚度的被子：先挤出褶子再落到床上"""
     rng = np.random.default_rng(seed)
     ph = rng.uniform(0, 6.28, 6)
-    V, F, uv, sew, nt = two_layer(rrect_pts(size[0], size[1], .06), .042, .035)
+    V, F, uv, sew, nt = two_layer(rrect_pts(size[0], size[1], .06), .034, .035)
     x, y = V[:, 0] / size[0], V[:, 1] / size[1]
     W = V.copy()
     ax = size[0] * math.sqrt(1 - squeeze[0] ** 2) / (folds[0] * 6.283) * 1.15
@@ -139,7 +139,7 @@ def duvet(m, key, M, size, solids, mat="duvet", folds=(1.5, 1.2), seed=0, squeez
     W[:, 2] += ax * np.sin(x * folds[0] * 6.283 + ph[2] + 1.4 * np.sin(y * 3 + ph[3])) + ay * np.sin(y * folds[1] * 6.283 + ph[4] + np.sin(x * 4 + ph[5]))
     W[:, 2] += -W[:, 2].min() + .02
     W = apply(M, W)
-    P = cached(key, (np.round(W, 4).tobytes(), repr(solids), p, frames), lambda: dict(V=simulate(W, F, solids, frames, p, (), (), 9, .6, .35, self_d=.012, dist=.012, quality=4)))["V"].astype(float)
+    P = cached(key, (np.round(W, 4).tobytes(), repr(solids), p, frames, "v4"), lambda: dict(V=simulate(W, F, solids, frames, p, (), (), 11, .30, .40, self_d=.010, dist=.010, quality=4)))["V"].astype(float)
     P = smooth_loop(relax(P, F, 2), edge_count(F, nt))
     put(m, P, F, uv, nt, mat)
     b = rrect_pts(size[0] - .05, size[1] - .05, .05)
@@ -170,10 +170,10 @@ JACKET = curve([(-.27, -.44), (0, -.455), (.27, -.44), (.285, -.10), (.30, .13),
                 (.165, .50), (.135, .635), (0, .69), (-.135, .635), (-.165, .50), (-.15, .375), (-.30, .335), (-.43, .25), (-.56, -.04), (-.645, -.32), (-.555, -.36), (-.42, -.12), (-.30, .13), (-.285, -.10)], 3)
 
 
-def garment(m, key, M, solids, mat, quilt=False, scale=1.0, frames=60, p=None, bend=.12, fold_fn=None, trim=None, friction=30, sleeves=True, body_mul=1.0):
+def garment(m, key, M, solids, mat, quilt=False, scale=1.0, frames=60, p=None, bend=.12, fold_fn=None, trim=None, friction=30, sleeves=True, body_mul=1.0, hold=None):
     """带帽外套/卫衣。quilt=True 为横向绗缝的羽绒服。"""
     o = JACKET * scale
-    p = p if p is not None else (4.5 if quilt else 1.6)
+    p = p if p is not None else (3.6 if quilt else .7)
     if body_mul != 1.0:
         o = o.copy()
         k = o[:, 1] < -.12 * scale
@@ -187,13 +187,15 @@ def garment(m, key, M, solids, mat, quilt=False, scale=1.0, frames=60, p=None, b
             lines.append(line((-.5 * scale, y), (.5 * scale, y), 40) if y > -.05 * scale else line((-.28 * scale, y), (.28 * scale, y), 24))
             y += .092
         lines.append(line((-.13 * scale, .385 * scale), (.13 * scale, .385 * scale), 10))
-    V, F, uv, sew, nt = two_layer(o, .021, .03, lines)
+    V, F, uv, sew, nt = two_layer(o, .0185, .03, lines)
     W = V.copy()
     if fold_fn:
         W = fold_fn(W)
     W = apply(M, W)
     sig = (np.round(W, 4).tobytes(), F.tobytes(), repr([(s[0], np.round(np.array(s[1], float), 3).tobytes(), np.round(np.array(s[2], float), 3).tobytes()) for s in solids]), p, bend, frames, quilt, friction)
-    P = cached(key, sig, lambda: dict(V=simulate(W, F, solids, frames, p, sew, (), 10, bend, .25, self_d=.007, dist=.007, quality=4, friction=friction)))["V"].astype(float)
+    pin = [i for i in range(len(V)) if hold and V[i, 2] <= 0 and hold(V[i, 0] / scale, V[i, 1] / scale)]
+    sig += (tuple(pin),) if pin else ()
+    P = cached(key, sig, lambda: dict(V=simulate(W, F, solids, frames, p, sew, pin, 10, bend, .25, self_d=.007, dist=.007, quality=4, friction=friction)))["V"].astype(float)
     P = relax(smooth_loop(relax(P, F, 1), edge_count(F, nt)), F, 1, .25)
     if quilt:        # 绗缝鼓包：沿法线按离缝线的距离鼓起
         n = np.zeros_like(P)
@@ -245,8 +247,18 @@ def garment(m, key, M, solids, mat, quilt=False, scale=1.0, frames=60, p=None, b
     return P, F
 
 
+def flat_throw(W):
+    """随手一扔：整体横向挤出几道大褶，一只袖子甩开。"""
+    W = bend_over(W, (.25, 0), (-.1, -1), 170, .04)
+    x, y = W[:, 0].copy(), W[:, 1].copy()
+    W[:, 0] = x * .70 + .03 * np.sin(y * 9)
+    W[:, 1] = y * .86
+    W[:, 2] += .055 * np.sin(x * 17 + 1.6 * np.sin(y * 5)) + .03 * np.sin(y * 13 + x * 5)
+    return W
+
+
 # ---------- 毯子、床单角 ----------
-def blanket(m, key, center, real, squeeze, solids, mat, seed=0, yaw=0, h=.022, waves=(2.2, 1.8), th=.010, frames=64, bend=.9, hem=True, height=.10):
+def blanket(m, key, center, real, squeeze, solids, mat, seed=0, yaw=0, h=.022, waves=(2.2, 1.8), th=.010, frames=64, bend=.9, hem=True, height=.10, hold=None):
     P0, T, nb, _ = panel(rrect_pts(real[0], real[1], .02), h)
     rng = np.random.default_rng(seed)
     ph = rng.uniform(0, 6.28, 8)
@@ -258,7 +270,9 @@ def blanket(m, key, center, real, squeeze, solids, mat, seed=0, yaw=0, h=.022, w
     z = ax * np.sin(a * waves[0] * 6.283 + ph[2] + 1.6 * np.sin(b * 4 + ph[3])) + ay * np.sin(b * waves[1] * 6.283 + ph[4] + 1.5 * np.sin(a * 5 + ph[5]))
     c, s = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
     V = np.column_stack([center[0] + x * c - y * s, center[1] + x * s + y * c, center[2] + z - z.min() + height * .2])
-    P = cached(key, (np.round(V, 4).tobytes(), repr(solids), bend, frames), lambda: dict(V=simulate(V, T, solids, frames, 0, (), (), 12, bend, .3, self_d=.009, dist=.008, quality=4)))["V"].astype(float)
+    pin = [i for i in range(len(P0)) if hold and hold(a[i], b[i])]      # 被压住的部分，不会滑走
+    V[pin, 2] = center[2] + .012 + (V[pin, 2] - center[2]) * .15
+    P = cached(key, (np.round(V, 4).tobytes(), repr(solids), bend, frames, tuple(pin)), lambda: dict(V=simulate(V, T, solids, frames, 0, (), pin, 12, bend, .3, self_d=.009, dist=.008, quality=4)))["V"].astype(float)
     P = smooth_loop(relax(P, T, 2), nb)
     shell(m, P, T, P0, nb, th, mat, hem)
 
@@ -282,7 +296,7 @@ def shell(m, P, T, uv, nb, th, mat, hem=True, back=None):
 
 
 # ---------- 毛巾 ----------
-def towel_hang(m, key, M, w, h, mat, pins, solids=(), th=.007, frames=46, bands=True, wind=.012, seed=0, gather=1.0):
+def towel_hang(m, key, M, w, h, mat, pins, solids=(), th=.007, frames=46, bands=True, wind=.012, seed=0, gather=1.0, bend=.12):
     """吊挂的毛巾：上沿在 pins（0..1）处夹住。局部 x 宽、z 高，正面朝 -y。pins 之间的布会垂下来。"""
     nx = int(w / .014)
     P0, T, nb, _ = panel([(0, 0), (w, 0), (w, h), (0, h)], w / nx)
@@ -291,7 +305,7 @@ def towel_hang(m, key, M, w, h, mat, pins, solids=(), th=.007, frames=46, bands=
     V = np.column_stack([w / 2 + (P0[:, 0] - w / 2) * gather, wind * np.sin(P0[:, 0] / w * 9 + ph[0]) * (.3 + P0[:, 1] * 0) + .004 * np.sin(P0[:, 1] * 11 + ph[1]), P0[:, 1] - h])
     V = apply(M, V)
     pin = [i for i in range(len(P0)) if P0[i, 1] > h - .022 and min(abs(P0[i, 0] / w - p) for p in pins) < .035]
-    P = cached(key, (np.round(V, 4).tobytes(), repr(solids), tuple(pin), frames), lambda: dict(V=simulate(V, T, solids, frames, 0, (), pin, 10, .12, .35, self_d=.007, dist=.006, quality=4, damp=2)))["V"].astype(float)
+    P = cached(key, (np.round(V, 4).tobytes(), repr(solids), tuple(pin), frames, bend), lambda: dict(V=simulate(V, T, solids, frames, 0, (), pin, 10, bend, .35, self_d=.007, dist=.006, quality=4, damp=4)))["V"].astype(float)
     P = smooth_loop(relax(P, T, 1), nb, 2)
     shell(m, P, T, P0, nb, th, mat)
     if bands:
@@ -328,7 +342,7 @@ def plastic_bag(m, key, M, solids, mat="bag_film", w=.34, h=.36, p=1.0, print_=N
     W = V.copy()
     k = V[:, 1] / h
     W[:, 0] *= .72 + .25 * np.sin(k * 3)
-    W[:, 2] = V[:, 2] * 1.0 + np.sign(V[:, 2]) * .085 * np.sin(np.clip(k * 1.35, 0, 1) * 3.1416) ** .7 + .010 * np.sin(V[:, 0] * 60 + k * 9)
+    W[:, 2] = V[:, 2] * 1.0 + np.sign(V[:, 2]) * .085 * np.maximum(np.sin(np.clip(k * 1.35, 0, 1) * 3.1416), 0) ** .7 + .010 * np.sin(V[:, 0] * 60 + k * 9)
     W = np.column_stack([W[:, 0], W[:, 2], W[:, 1] * .9 + .02 + .008 * np.sin(V[:, 0] * 45)])
     W = apply(M, W)
     sig = (np.round(W, 4).tobytes(), repr(solids), p)
@@ -392,3 +406,47 @@ def curtain(m, key, rail, x0, x1, bottom, sweep=0.0, tuck=None, solids=(), mat="
     for i in range(hooks):
         x = x0 + (x1 - x0) * (i + .5) / hooks
         m.tube([(x, y + .012 * math.cos(a), z + .014 + .013 * math.sin(a)) for a in np.linspace(0, 6.283, 13)[:-1]], .0015, "white", 5, closed=True)
+
+
+# ---------- 床垫和床单 ----------
+def mattress(m, x0, x1, y0, y1, z, th, mat, seed=0, amp=1.0):
+    """铺着床单的床垫：圆边、拉扯出的斜褶、四角收拢的皱。y0 > y1。"""
+    w, d = abs(x1 - x0), abs(y0 - y1)
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    ph = np.random.default_rng(seed).uniform(0, 6.28, 10)
+    g = lambda t: .5 + .5 * math.copysign(1 - (1 - abs(2 * t - 1)) ** 1.5, 2 * t - 1)       # 边缘加密
+
+    def fn(u, v):
+        a, b = 2 * g(u) - 1, 2 * g(v) - 1
+        ex, ey = 1 - abs(a), 1 - abs(b)
+        r = .055
+        rx, ry = min(1, ex * w / 2 / r), min(1, ey * d / 2 / r)
+        e = math.sqrt(max(0, 1 - (1 - rx) ** 2)) * math.sqrt(max(0, 1 - (1 - ry) ** 2))
+        X, Y = a * w / 2, b * d / 2
+        s = .0045 * math.sin(X * 31 + 3 * math.sin(Y * 3.1 + ph[0]) + ph[1]) * (.4 + .6 * math.sin(Y * 2.3 + ph[2]) ** 2)
+        s += .0040 * math.sin(Y * 38 + 4 * math.sin(X * 5 + ph[3]) + ph[4]) * math.exp(-ex * w / 2 / .16)       # 靠边的竖褶
+        s += .0050 * math.sin((X + Y) * 26 + 2 * math.sin(Y * 5 + ph[5])) * math.exp(-(ex * w + ey * d) / .5)
+        s += .0060 * math.sin(X * 6 + ph[6]) * math.sin(Y * 3.7 + ph[7])
+        k = .012 * e                                                  # 鼓出去一点
+        return cx + X + math.copysign(k, a) * (1 - rx), cy + Y, z + th * e + amp * s * e
+
+    m.sheet(fn, 40, 74, mat, .003, (w, d))
+    m.box((cx - w / 2 + .02, cy - d / 2 + .02, z - .001), (cx + w / 2 - .02, cy + d / 2 - .02, z + .004), mat, 0)
+
+
+def sheet_edge(m, x, s, y0, y1, ztop, drop, mat, seed=0, w=.16):
+    """床单从床沿垂下来的一条。s 为朝外方向，drop(u) 为各处垂下的长度。"""
+    ph = np.random.default_rng(seed).uniform(0, 6.28, 5)
+
+    def fn(u, v):
+        y = y0 + (y1 - y0) * u
+        h = max(.012, drop(u) * (1 + .10 * math.sin(u * 23 + ph[0]) + .05 * math.sin(u * 51 + ph[1])))
+        t = v * (w * .45 + h)
+        o = min(1, t / .05)
+        f = .011 * math.sin(u * 44 + 1.5 * math.sin(u * 13 + ph[2]) + ph[3]) * min(1, v * 1.6)
+        if t < w * .45:
+            return x - s * (w * .45 - t), y, ztop + .002 + .002 * math.sin(u * 40)
+        q = t - w * .45
+        return x + s * (.020 * (1 - math.exp(-q / .012)) + f + .006), y, ztop - q - .010 * (1 - math.exp(-q / .02))
+
+    m.sheet(fn, 90, 14, mat, .0028, (abs(y1 - y0), .4))
