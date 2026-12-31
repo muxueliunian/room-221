@@ -13,13 +13,13 @@ FUZZ = {
     "Blanket": ("plaid_blanket", 120000, .0040, .00022, .8),
     "Plush": ("fluff", 420000, .0052, .00026, .5),
     "Door_Mat": ("mat_pile", 160000, .0050, .00050, .4),
-    "Hoodie_Chair": ("hoodie", 90000, .0026, .00018, .9),
+    "Hoodie_Chair": ("hoodie", 420000, .0013, .00012, .6),
     "Towel_Blue": ("towel_blue", 300000, .0040, .00034, .9),
     "Bedding_Left_Loft": ("sweater", 90000, .0034, .00020, .8),
 }
 
 
-def fuzz(limit=120000):
+def fuzz(limit=260000):
     """在布面上种一层短绒：每根是一个细三角片，颜色取自根部的贴图位置。"""
     for name, (mat, dens, ln, wd, lay) in FUZZ.items():
         o = bpy.data.objects.get(name)

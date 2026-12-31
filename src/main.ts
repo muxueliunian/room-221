@@ -17,11 +17,11 @@ async function start() {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.toneMapping = THREE.AgXToneMapping;
   renderer.toneMappingExposure = 1.5;
-  let ratio = Math.min(devicePixelRatio, 2);
+  let ratio = Math.min(devicePixelRatio, touch ? 1.6 : 2);
   renderer.setPixelRatio(ratio);
 
   const bar = $<HTMLProgressElement>('bar');
-  const world = await loadWorld(renderer, (v) => {
+  const world = await loadWorld(renderer, touch, (v) => {
     bar.value = v;
   });
   const man = world.manifest;
@@ -172,13 +172,14 @@ async function start() {
     player.enabled = true;
     canvas.focus({ preventScroll: true });
     tell(walkHelp);
+    setTimeout(() => void world.refine().catch(() => {}), 1500); // 没下载成就继续用小图
   };
 
   if (location.hash === '#debug') {
     // 开发用：按指定机位出图，和照片对比
     Object.assign(window, {
       room221: {
-        world, player, renderer,
+        world, player, doors, cam, renderer,
         shoot(m: number[], fovY: number) {
           held = true;
           const c = new THREE.PerspectiveCamera(fovY, innerWidth / innerHeight, 0.02, 40);

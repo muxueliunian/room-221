@@ -9,7 +9,10 @@ export interface Detail { n: string; r: [number, number]; s: [number, number]; w
 export interface Manifest {
   lightScale: number;
   height: number;
+  /** 光照贴图边长；大于 2048 时另有 _2k 的小号版本 */
+  lightSize: number;
   modelBytes?: number;
+  modelBytesLite?: number;
   triangles?: number;
   bounds: { x0: number; x1: number; z0: number; z1: number };
   colliders: Collider[];

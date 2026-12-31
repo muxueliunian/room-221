@@ -1,49 +1,103 @@
-// 压缩 Blender 导出的 GLB：合并顶点、按毫米级误差减面、量化、meshopt 压缩。
-// 用法：node scripts/optimize.mjs <raw.glb> <输出目录> [允许误差(毫米)]
-import { readFileSync, statSync, writeFileSync } from 'node:fs';
+// 压缩 Blender 导出的 GLB：合并顶点、按毫米级误差减面、量化、meshopt 压缩，再 gzip，存成 room.bin（手机用 room_lite.bin）。
+// 然后检查一遍，全部合格才整体替换 public/models/；中途出错时原来的文件原样保留。
+// 用法：node scripts/optimize.mjs [--work modeling/.work] [--out public/models] [--mm 0.4]
+import { cpSync, existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { NodeIO } from '@gltf-transform/core';
+import { gunzipSync, gzipSync } from 'node:zlib';
+import { Logger, NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { dedup, meshopt, prune, simplifyPrimitive, weld } from '@gltf-transform/functions';
 import { MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
 
-const [raw = 'modeling/.work/room_raw.glb', out = 'public/models', mm = '0.6'] = process.argv.slice(2);
+const opt = (name, def) => (process.argv.includes(`--${name}`) ? process.argv[process.argv.indexOf(`--${name}`) + 1] : def);
+const work = opt('work', 'modeling/.work');
+const out = opt('out', 'public/models');
+const mm = Number(opt('mm', '0.4')); // 电脑版允许的减面误差，毫米
+const mmLite = Number(opt('mm-lite', '1.8')); // 手机版
+const raw = join(work, 'room_raw.glb');
+const web = join(work, 'web');
+const stop = (msg) => {
+  console.error(`停止：${msg}\n${out} 没有改动。`);
+  process.exit(1);
+};
+for (const f of [raw, join(web, 'manifest.json'), ...['room', 'small', 'wet'].map((n) => join(web, `light_${n}.webp`))]) {
+  if (!existsSync(f) || statSync(f).size < 1000) stop(`缺少 ${f}，请先完整运行一次 modeling/build.py`);
+}
 await Promise.all([MeshoptEncoder.ready, MeshoptSimplifier.ready]);
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder });
-const doc = await io.read(raw);
-const root = doc.getRoot();
-const tris = () => root.listMeshes().flatMap((m) => m.listPrimitives()).reduce((n, p) => n + p.getIndices().getCount() / 3, 0);
+/** 读原始模型，按误差减面、压缩，写成 file，返回前后面数 */
+async function pack(mm, file) {
+  const doc = await io.read(raw);
+  doc.setLogger(new Logger(Logger.Verbosity.ERROR));
+  const root = doc.getRoot();
+  const tris = () => root.listMeshes().flatMap((m) => m.listPrimitives()).reduce((n, p) => n + p.getIndices().getCount() / 3, 0);
 
-await doc.transform(dedup(), weld());
-const before = tris();
-for (const mesh of root.listMeshes()) {
-  for (const prim of mesh.listPrimitives()) {
-    if (prim.getIndices().getCount() < 900) continue;
-    const pos = prim.getAttribute('POSITION');
-    const lo = pos.getMin([]);
-    const size = Math.max(...pos.getMax([]).map((v, i) => v - lo[i]));
-    simplifyPrimitive(prim, { simplifier: MeshoptSimplifier, ratio: 0.2, error: Number(mm) / 1000 / size, lockBorder: false });
+  await doc.transform(dedup(), weld());
+  const before = tris();
+  for (const mesh of root.listMeshes()) {
+    for (const prim of mesh.listPrimitives()) {
+      if (prim.getIndices().getCount() < 900) continue;
+      const pos = prim.getAttribute('POSITION');
+      const lo = pos.getMin([]);
+      const size = Math.max(...pos.getMax([]).map((v, i) => v - lo[i]));
+      simplifyPrimitive(prim, { simplifier: MeshoptSimplifier, ratio: 0.12, error: mm / 1000 / size, lockBorder: false });
+    }
   }
-}
-const after = tris();
+  const after = tris();
 
-// 量化会改写网格节点的变换。把网格挪到子节点，父节点只保留名字和转轴，以后做动画才不会错位。
-for (const node of root.listNodes()) {
-  const mesh = node.getMesh();
-  if (!mesh) continue;
-  node.setMesh(null);
-  node.addChild(doc.createNode(`${node.getName()}__mesh`).setMesh(mesh));
-}
-await doc.transform(
-  prune({ keepAttributes: true, keepExtras: true }),
-  meshopt({ encoder: MeshoptEncoder, level: 'medium', quantizePosition: 14, quantizeNormal: 8, quantizeTexcoord: 14 }),
-);
-const file = join(out, 'room.glb');
-await io.write(file, doc);
+  // 贴图坐标是小数米，去掉用不到的尾数，压缩后小很多
+  for (const mesh of root.listMeshes()) {
+    for (const prim of mesh.listPrimitives()) {
+      const uv = prim.getAttribute('TEXCOORD_0');
+      if (uv) uv.setArray(Float32Array.from(uv.getArray(), (v) => Math.round(v * 2048) / 2048));
+    }
+  }
 
-const manPath = join(out, 'manifest.json');
+  // 量化会改写网格节点的变换。把网格挪到子节点，父节点只保留名字和转轴，以后做动画才不会错位。
+  for (const node of root.listNodes()) {
+    const mesh = node.getMesh();
+    if (!mesh) continue;
+    node.setMesh(null);
+    node.addChild(doc.createNode(`${node.getName()}__mesh`).setMesh(mesh));
+  }
+  await doc.transform(
+    prune({ keepAttributes: true, keepExtras: true }),
+    meshopt({ encoder: MeshoptEncoder, level: 'high', quantizePosition: 13, quantizeNormal: 8, quantizeTexcoord: 16 }),
+  );
+  writeFileSync(file, gzipSync(await io.writeBinary(doc), { level: 9 }));
+  return [before, after];
+}
+const file = join(web, 'room.bin');
+const lite = join(web, 'room_lite.bin');
+const [before, after] = await pack(mm, file);
+const [, afterLite] = await pack(mmLite, lite);
+
+const manPath = join(web, 'manifest.json');
 const man = JSON.parse(readFileSync(manPath, 'utf8'));
 man.modelBytes = statSync(file).size;
-man.triangles = after;
+man.modelBytesLite = statSync(lite).size;
+man.triangles = Math.round(after);
 writeFileSync(manPath, JSON.stringify(man, null, 1) + '\n');
-console.log(`三角面 ${Math.round(before)} -> ${Math.round(after)}，room.glb ${(man.modelBytes / 1048576).toFixed(2)} MB`);
+
+// 检查：细节贴图齐全、门的名字对得上、模型能重新读出来
+for (const n of new Set([...Object.values(man.details).map((d) => d.n), 'smudge', 'wear'])) {
+  if (!existsSync(join(web, 'detail', `${n}.webp`))) stop(`缺少细节贴图 ${n}`);
+}
+if (man.lightSize > 2048 && !existsSync(join(web, 'light_room_2k.webp'))) stop('缺少手机用的小号光照贴图');
+const { MeshoptDecoder } = await import('meshoptimizer');
+await MeshoptDecoder.ready;
+const back = await new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder }).readBinary(gunzipSync(readFileSync(file)));
+const names = new Set(back.getRoot().listNodes().map((n) => n.getName()));
+for (const d of man.doors) if (!names.has(d.node)) stop(`模型里没有 ${d.node}`);
+
+// 整体替换：先写到旁边，再改名
+const next = `${out}.new`;
+const old = `${out}.old`;
+rmSync(next, { recursive: true, force: true });
+rmSync(old, { recursive: true, force: true });
+cpSync(web, next, { recursive: true });
+if (existsSync(out)) renameSync(out, old);
+renameSync(next, out);
+rmSync(old, { recursive: true, force: true });
+const mb = (n) => `${(n / 1048576).toFixed(1)} MB`;
+console.log(`三角面 ${Math.round(before)}；电脑版 ${Math.round(after)}，${mb(man.modelBytes)}；手机版 ${Math.round(afterLite)}，${mb(man.modelBytesLite)}。已更新 ${out}`);

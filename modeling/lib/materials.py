@@ -129,6 +129,7 @@ def table(D):
         perforated=((255, 255, 255), .5, .3, "perforated", (.1, .1)),
         screen=((255, 255, 255), .3, 0, "screen", (1, 1)),
         foliage=((255, 255, 255), 1, 0, "foliage", (1, 1)),
+        leaves=((255, 255, 255), 1, 0, "leaves", (1, 1)),
         tube_light=((255, 255, 255), .5, 0, None, None),
         glass=((205, 220, 220), .06, 0, None, None),
         frosted=((222, 224, 220), .6, 0, None, None),
@@ -158,16 +159,20 @@ for names, d in {
 }.items():
     for n in names.split():
         DETAIL[n] = d
-_f = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".textures", "scale.json")
-SCAN = json.load(open(_f)) if os.path.exists(_f) else {}       # 扫描贴图平铺一遍的米数
+_d = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+SCAN = {}                                  # 下载过、且没关掉的扫描贴图
+for n, v in json.load(open(os.path.join(_d, "scan_textures.json"), encoding="utf-8")).items():
+    if isinstance(v, dict) and v.get("enabled", True) and os.path.exists(os.path.join(_d, ".textures", n + ".png")):
+        SCAN[n] = v
 for n, (t_, s_, k_) in list(DETAIL.items()):
     if t_ in SCAN:
-        DETAIL[n] = (t_, SCAN[t_], k_)
-PLAIN = {"tube_light", "foliage", "screen", "screen_game", "screen_laptop", "led_blue", "glass", "frosted", "dark_glass", "water_bottle", "water", "dust", "gasket", "mirror", "lid_glass"}
+        DETAIL[n] = (t_, SCAN[t_]["size"], round(k_ * SCAN[t_]["strength"], 3))
+SMUDGE = SCAN.get("smudge", {}).get("size", .8)
+PLAIN = {"tube_light", "foliage", "leaves", "screen", "screen_game", "screen_laptop", "led_blue", "glass", "frosted", "dark_glass", "water_bottle", "water", "dust", "gasket", "mirror", "lid_glass"}
 
-EMIT = {"tube_light": 14.0, "screen": 1.6, "screen_game": 2.6, "screen_laptop": 2.2, "led_blue": 3.0, "foliage": 1.0}
-ALPHA = {"glass": .07, "frosted": .8, "water_bottle": .34, "water": .22, "bag_film": .86}
-MASK = {"perforated"}
+EMIT = {"tube_light": 14.0, "screen": 1.6, "screen_game": 2.6, "screen_laptop": 2.2, "led_blue": 3.0, "foliage": .8, "leaves": .8}
+ALPHA = {"glass": .07, "frosted": .97, "water_bottle": .34, "water": .22, "bag_film": .86}
+MASK = {"perforated", "leaves"}
 BLEND = {"dust"}
 
 
@@ -212,6 +217,8 @@ def build(D, tex_dir):
         if name in EMIT:
             b.inputs["Emission Color"].default_value = col
             b.inputs["Emission Strength"].default_value = EMIT[name]
+            if name in ("tube_light", "foliage", "leaves", "led_blue"):      # 真正照明的是旁边的面光源，这些只负责“看起来亮”，不抢采样
+                m.cycles.emission_sampling = "NONE"
             if src:
                 nt.links.new(src.outputs["Color"], b.inputs["Emission Color"])
         if name in ALPHA:
@@ -236,6 +243,7 @@ AGE = {
     "white": dict(macro=.05, dirt=.75, dust=.18, edge=((150, 142, 128), .5, .0025), rv=.24, bump=.03),
     "wood": dict(macro=.07, dirt=.55, dust=.16, edge=((132, 112, 90), .55, .0020), rv=.22, bump=.02),
     "wall": dict(macro=.075, dirt=.80, dust=.0, rv=.10, bump=.30, stain=.55),
+    "ceiling": dict(macro=.035, dirt=.40, dust=.0, rv=.10, bump=.30, stain=.20),
     "tile": dict(macro=.05, dirt=.75, dust=.12, rv=.34, bump=.05, stain=.30),
     "metal": dict(macro=.04, dirt=.65, dust=.14, rv=.75),
     "ceramic": dict(macro=.03, dirt=.70, dust=.0, rv=.45, stain=.18),
@@ -247,7 +255,8 @@ for k_, names in {
     "plastic": "chair_blue suitcase mint black rubber offwhite green bucket_blue red eva keycap_white keycap_blue keycap_orange keycap_dark sole shoe_white shoe_black led_case grey_leg fan_dusty fan_wire fan_hub",
     "white": "white white_frame cream_frame skirting edge_band",
     "wood": "laminate door_wood light_wood planks",
-    "wall": "wall ceiling",
+    "wall": "wall",
+    "ceiling": "ceiling",
     "metal": "chrome alu bolt zipper gold",
     "ceramic": "ceramic",
     "tile": "floor floor_passage dado terrazzo white_tile tile_blue tile_yellow granite",
@@ -333,10 +342,11 @@ def detail_nodes(nt, b, src, name, col, rough, size):
     nm.inputs["Strength"].default_value = k_
     K.new(nmap.outputs[0], nm.inputs["Color"])
     base = src.outputs["Color"] if src else mix(1.0, col, tex("wear", .6, False).outputs[0], "MULTIPLY")
-    if a.get("cavity"):                    # 织纹凹处更暗，颜色才有线的感觉
+    cav = a.get("cavity", 0) * (SCAN[DETAIL[name][0]]["strength"] if name in DETAIL and DETAIL[name][0] in SCAN else 1)
+    if cav:                    # 织纹凹处更暗，颜色才有线的感觉
         sep = node("SeparateColor")
         K.new(nmap.outputs[0], sep.inputs[0])
-        c = math_("ADD", math_("MULTIPLY", ramp(sep.outputs["Blue"], .62, 1.0), a["cavity"]), 1.08 - a["cavity"])
+        c = math_("ADD", math_("MULTIPLY", ramp(sep.outputs["Blue"], .62, 1.0), cav), 1.08 - cav)
         base = mix(1.0, base, _grey(nt, c), "MULTIPLY")
 
     # --- 旧化
@@ -383,7 +393,7 @@ def detail_nodes(nt, b, src, name, col, rough, size):
 
     # 粗糙度：手印、擦痕、局部磨亮
     sm = node("SeparateColor")
-    K.new(tex("smudge", .8).outputs[0], sm.inputs[0])
+    K.new(tex("smudge", SMUDGE).outputs[0], sm.inputs[0])
     q = math_("ADD", math_("MULTIPLY", math_("SUBTRACT", sm.outputs["Green"], .88), 1.9), math_("MULTIPLY", math_("SUBTRACT", mid, .5), 1.5))
     r = math_("ADD", r, math_("MULTIPLY", q, a["rv"] * max(rough, .22)))
     n = node("Clamp")
@@ -426,7 +436,28 @@ def details(D):
             continue
         n_, s_, k_ = DETAIL.get(name, ("n_smooth", .2, .3))
         w, h = (size or (1, 1))[:2]
-        out[name] = dict(n=n_, r=[round(w / s_, 3), round(h / s_, 3)], k=k_, s=[round(w / .8, 3), round(h / .8, 3)], flat=tx is None, w=[round(w / .6, 3), round(h / .6, 3)])
+        out[name] = dict(n=n_, r=[round(w / s_, 3), round(h / s_, 3)], k=k_, s=[round(w / SMUDGE, 3), round(h / SMUDGE, 3)], flat=tx is None, w=[round(w / .6, 3), round(h / .6, 3)])
         if name in CLOTH:
             out[name]["cloth"] = True
     return out
+
+
+def for_export(D):
+    """导出给网页前，把材质还原成“底色 + 平铺贴图”的简单形式。旧化已经烘进光照贴图，细节贴图由网页自己挂。"""
+    for name, (c, rough, metal, tex, size) in table(D).items():
+        m = bpy.data.materials.get(name)
+        if not m or not m.users:
+            continue
+        nt = m.node_tree
+        b = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
+        for s in b.inputs:
+            if s.is_linked and not s.name.startswith("Emission") and s.name != "Alpha":
+                nt.links.remove(s.links[0])
+        for k, v in {"Sheen Weight": 0, "Coat Weight": 0, "Subsurface Weight": 0, "Specular IOR Level": .5, "Roughness": rough, "Metallic": metal}.items():
+            b.inputs[k].default_value = v
+        b.inputs["Base Color"].default_value = (*S(*c), 1)
+        out = next(n for n in nt.nodes if n.type == "OUTPUT_MATERIAL")
+        nt.links.new(b.outputs[0], out.inputs["Surface"])
+        if tex:
+            src = next(n for n in nt.nodes if n.type == "TEX_IMAGE" and n.image and os.path.basename(n.image.filepath) == f"{tex}.png")
+            nt.links.new(src.outputs["Color"], b.inputs["Base Color"])

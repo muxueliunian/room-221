@@ -1,4 +1,5 @@
 """所有贴图都由程序生成，不使用任何照片。"""
+import json
 import math
 import os
 import numpy as np
@@ -318,24 +319,79 @@ def notice():
     return im.filter(ImageFilter.GaussianBlur(1.2))
 
 
+def _tree(d, r, w, h, x, y, ang, n, q, tips, bark):
+    """一根枝条：一段段画过去，变细、分叉，梢头记下来长叶子"""
+    while n > 0:
+        ang += r.normal(0, .13)
+        k = r.uniform(.94, 1.05)
+        x2, y2 = x + math.cos(ang) * n * .16, y - math.sin(ang) * n * .16
+        for o in (-w, 0, w):
+            d.line([(x + o, y), (x2 + o, y2)], fill=tuple(int(c * k) for c in bark), width=max(1, int(q)))
+        x, y, q, n = x2, y2, q * .93, n * .90 - 3
+        if q < 9 and r.random() < .55:
+            tips.append((x, y))
+        if q > 1.6 and r.random() < (.42 if q < 26 else .22):
+            _tree(d, r, w, h, x, y, ang + r.choice([-1, 1]) * r.uniform(.35, .95), n * r.uniform(.55, .85), q * r.uniform(.4, .65), tips, bark)
+    tips.append((x, y))
+
+
+def _leaves(d, r, w, tips, per, size, spread, cols, lit):
+    """叶子：细长的菱形，一簇一簇往下垂，朝光的几簇偏黄偏亮"""
+    for x, y in tips:
+        k = np.clip(r.normal(.42, .22) + lit(x, y), 0, 1)
+        for _ in range(per):
+            cx, cy = x + r.normal(0, spread), y + r.normal(spread * .35, spread * .8)
+            a, l = r.normal(1.9, .75), size * r.uniform(.6, 1.35)
+            q = l * r.uniform(.17, .30)
+            c = np.clip(k + r.normal(0, .16), 0, 1) * (len(cols) - 1)
+            i = min(int(c), len(cols) - 2)
+            f = tuple(int(u + (v - u) * (c - i)) for u, v in zip(cols[i], cols[i + 1]))
+            dx, dy = math.cos(a) * l, math.sin(a) * l
+            nx, ny = -math.sin(a) * q, math.cos(a) * q
+            for o in ((0,) if w * .02 < cx < w * .98 else (-w, 0, w)):
+                d.polygon([(cx + o, cy), (cx + o + dx * .42 + nx, cy + dy * .42 + ny), (cx + o + dx, cy + dy), (cx + o + dx * .42 - nx, cy + dy * .42 - ny)], fill=f)
+
+
 def foliage():
-    w, h = 1024, 512
-    im = img(flat(h, w, (184, 204, 214)))
+    """远处的树：三层由远到近，越远越淡越糊。照片里是贴着阳台的大树，偏橄榄绿，枝干看得见。"""
+    w, h = 2048, 1024
+    r = np.random.default_rng(221)
+    ph = r.uniform(0, 6.28, 4)
+    im = Image.fromarray((np.linspace(0, 1, h)[:, None, None] * (np.array([112, 120, 88]) - np.array([222, 230, 228])) + np.array([222, 230, 228])).repeat(w, 1).astype("uint8"))
+    glow = lambda x, y: .22 * math.sin(x / w * 12.57 + ph[0]) + .16 * math.sin(y / h * 7 + x / w * 18.85 + ph[1])
+    layers = [((104, 106, 84), 9, 8, 30, 9, 30, [(82, 92, 62), (124, 132, 92), (172, 176, 128), (206, 206, 160)], 2.2),
+              ((84, 78, 62), 7, 15, 34, 12, 34, [(44, 52, 32), (78, 88, 50), (124, 128, 74), (190, 186, 112)], 1.0),
+              ((70, 62, 50), 4, 25, 40, 15, 36, [(26, 32, 18), (58, 68, 34), (104, 112, 54), (190, 190, 96), (236, 232, 168)], .5)]
+    for bark, trees, q, per, size, spread, cols, blur in layers:
+        lay = im.copy()
+        d = ImageDraw.Draw(lay)
+        tips = []
+        for i in range(trees):
+            x = (i + r.uniform(.15, .85)) / trees * w
+            _tree(d, r, w, h, x, h + 20, 1.57 + r.normal(0, .16), h * r.uniform(.95, 1.25), q * r.uniform(.8, 1.3), tips, bark)
+            tips += [(x + r.normal(0, w / trees * .55), r.uniform(h * .05, h)) for _ in range(46)]
+        r.shuffle(tips)
+        _leaves(d, r, w, tips, per, size, spread, cols, glow)
+        im = lay.filter(ImageFilter.GaussianBlur(blur))
+    d = ImageDraw.Draw(im)                 # 叶缝里漏下来的天光
+    for _ in range(170):
+        x, y, q = r.uniform(0, w), h * r.beta(1.3, 1.9), r.uniform(1.0, 3.0)
+        d.ellipse([x - q, y - q * .8, x + q, y + q * .8], fill=(238, 240, 226))
+    a = np.asarray(im.filter(ImageFilter.GaussianBlur(.7)), 'f4')
+    return img(a * .80 + a.mean(2, keepdims=True) * np.array([1.03, 1.0, .90]) * .20)      # 收一点饱和度，照片里偏灰
+
+
+def leaves():
+    """近处的几根枝条，单独一层、背景透明，走动时和远处的树有前后错动。"""
+    w, h = 2048, 1024
+    r = np.random.default_rng(12)
+    im = Image.new("RGBA", (w, h), (74, 82, 48, 0))
     d = ImageDraw.Draw(im)
-    for layer, (c, r, k) in enumerate([((128, 146, 116), 26, 420), ((74, 94, 60), 17, 1100), ((38, 54, 30), 13, 1500), ((112, 132, 62), 5, 2600)]):
-        for _ in range(k):
-            x = rng.uniform(0, w)
-            y = h * (1 - rng.beta(1.6, 1.25)) if layer else rng.uniform(0, h)
-            q = r * rng.uniform(.4, 1.3)
-            j = rng.uniform(.8, 1.2)
-            d.ellipse([x - q, y - q * .7, x + q, y + q * .7], fill=tuple(int(min(255, v * j)) for v in c))
-        im = im.filter(ImageFilter.GaussianBlur(2.2 - layer * .5))
-        d = ImageDraw.Draw(im)
-        if layer == 1:
-            for _ in range(9):
-                x = rng.uniform(0, w)
-                d.line([(x, h), (x + rng.uniform(-90, 90), rng.uniform(0, 160))], fill=(74, 62, 50), width=int(rng.uniform(5, 13)))
-    return im.filter(ImageFilter.GaussianBlur(1.2))
+    tips = []
+    for x, a, n, q in ((180, 1.35, 1.02, 34), (900, 1.72, .95, 22), (1500, 1.45, 1.05, 40)):
+        _tree(d, r, w, h, x, h + 20, a, h * n, q, tips, (92, 82, 66))
+    _leaves(d, r, w, tips[::3], 7, 22, 26, [(38, 44, 28), (74, 82, 46), (118, 122, 70), (188, 184, 112)], lambda x, y: .1 * math.sin(x / 160))
+    return im
 
 
 def perforated():
@@ -555,7 +611,7 @@ ALL = dict(
     tile_blue=lambda: wall_tile((88, 128, 176)), tile_yellow=lambda: wall_tile((198, 160, 72)), dado_tile=dado_tile,
     laminate=lambda: laminate((207, 202, 195)), door_wood=lambda: laminate((186, 174, 164), 6), planks=planks, light_wood=light_wood,
     stripes=stripes, plaid_blanket=plaid_blanket, sheet_teal=sheet_teal, plaid_blue=plaid_blue, tent_gauze=tent_gauze, mousepad=mousepad,
-    screen=screen, notice=notice, foliage=foliage, perforated=perforated, granite=granite, cardboard=cardboard,
+    screen=screen, notice=notice, foliage=foliage, leaves=leaves, perforated=perforated, granite=granite, cardboard=cardboard,
     dusty=dusty, dusty_wire=lambda: dusty(.86), dust_film=dust_film, label_red=label_red, label_white=label_white, box_side=box_side,
     night=night, carbon=carbon, screen_game=screen_game, screen_laptop=screen_laptop,
 )
@@ -567,11 +623,16 @@ SCANS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".texture
 def build(out):
     """生成全部贴图。modeling/.textures/ 里有同名的扫描贴图（fetch_textures.py 下载）就用扫描的，没有就用程序生成的。"""
     os.makedirs(out, exist_ok=True)
+    conf = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scan_textures.json"), encoding="utf-8"))
     for k, fn in {**ALL, **DETAIL}.items():
         im = fn()
         scan = os.path.join(SCANS, k + ".png")
-        if os.path.exists(scan):
+        v = conf.get(k, {})
+        if os.path.exists(scan) and v.get("enabled", True):
             im = Image.open(scan).convert("RGB")
+            if v.get("map") == "Rough":        # 粗糙度的强弱：往平均值收
+                g = np.asarray(im, "f4")
+                im = img(g.mean() + (g - g.mean()) * v.get("strength", 1))
             print("  用扫描贴图", k)
         im.save(f"{out}/{k}.png")
     return out

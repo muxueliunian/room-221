@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "check": "node scripts/check-walk.mjs",
-    "optimize": "node scripts/optimize.mjs"
+    "optimize": "node scripts/optimize.mjs",
+    "bake": "node scripts/bake.mjs"
   },
   "dependencies": {
     "three": "^0.188.0"

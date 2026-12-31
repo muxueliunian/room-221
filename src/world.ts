@@ -1,9 +1,12 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { gunzipSync } from 'three/examples/jsm/libs/fflate.module.js';
 import type { Detail, Manifest } from './types';
 
 const ATLASES = ['room', 'small', 'wet'] as const;
+/** 窗外的树：只给眼睛看，不参与照明 */
+const OUTSIDE = new Set(['foliage', 'leaves']);
 type Atlas = (typeof ATLASES)[number];
 
 const url = (f: string) => `${import.meta.env.BASE_URL}models/${f}`;
@@ -60,15 +63,40 @@ function patchShaders(m: Manifest) {
   chunk.tonemapping_pars_fragment = e;
 }
 
+/** 边下载边报告字节数；模型文件是 gzip 压过的 GLB，在这里解开。 */
+async function download(from: string, got: (bytes: number) => void): Promise<ArrayBuffer> {
+  const res = await fetch(from);
+  if (!res.ok || !res.body) throw new Error(`${from} ${res.status}`);
+  const parts: Uint8Array[] = [];
+  let n = 0;
+  for (const r = res.body.getReader(); ; ) {
+    const { done, value } = await r.read();
+    if (done) break;
+    parts.push(value);
+    got((n += value.length));
+  }
+  const all = new Uint8Array(n);
+  let at = 0;
+  for (const p of parts) {
+    all.set(p, at);
+    at += p.length;
+  }
+  const zipped = all[0] === 0x1f && all[1] === 0x8b; // 有的服务器会自动解开，那就直接用
+  return (zipped ? gunzipSync(all) : all).buffer as ArrayBuffer;
+}
+
 export interface World {
   scene: THREE.Scene;
   manifest: Manifest;
   /** 具名物体：门、柜门、灯、椅子、窗帘、风扇等，原点就是转轴。 */
   objects: Map<string, THREE.Object3D>;
   setOverview(on: boolean): void;
+  /** 进房间以后再换成高清的光照贴图，不耽误首次打开。 */
+  refine(): Promise<void>;
 }
 
-export async function loadWorld(renderer: THREE.WebGLRenderer, progress: (v: number) => void): Promise<World> {
+/** lite：手机用的版本，模型面数少一些，光照贴图也只用小号 */
+export async function loadWorld(renderer: THREE.WebGLRenderer, lite: boolean, progress: (v: number) => void): Promise<World> {
   const res = await fetch(url('manifest.json'));
   if (!res.ok) throw new Error(`manifest ${res.status}`);
   const manifest = (await res.json()) as Manifest;
@@ -80,8 +108,9 @@ export async function loadWorld(renderer: THREE.WebGLRenderer, progress: (v: num
   let lit = 0;
   let model = 0;
   const tick = () => progress(model * 0.8 + (lit / ATLASES.length) * 0.2);
+  const small = manifest.lightSize > 2048 ? '_2k' : '';
   const lightJobs = ATLASES.map(async (n) => {
-    const t = await textures.loadAsync(url(`light_${n}.webp`));
+    const t = await textures.loadAsync(url(`light_${n}${small}.webp`));
     t.flipY = false;
     t.colorSpace = THREE.SRGBColorSpace;
     t.channel = 1;
@@ -118,11 +147,10 @@ export async function loadWorld(renderer: THREE.WebGLRenderer, progress: (v: num
     (parser as unknown as { textureLoader: THREE.Loader }).textureLoader = new THREE.TextureLoader();
     return { name: 'img-textures' };
   });
-  const gltfJob = loader.loadAsync(url('room.glb'), (e) => {
-    const total = manifest.modelBytes || e.total || 1;
-    model = Math.min(1, e.loaded / total);
+  const gltfJob = download(url(lite ? 'room_lite.bin' : 'room.bin'), (n) => {
+    model = Math.min(1, n / ((lite ? manifest.modelBytesLite : manifest.modelBytes) || 1));
     tick();
-  });
+  }).then((b) => loader.parseAsync(b, url('')));
   const [gltf] = await Promise.all([gltfJob, ...lightJobs, ...detailJobs]);
 
   const scene = new THREE.Scene();
@@ -140,7 +168,7 @@ export async function loadWorld(renderer: THREE.WebGLRenderer, progress: (v: num
       const id = `${src.name}|${atlas}`;
       let mat = mats.get(id);
       if (!mat) {
-        mat = src.name === 'foliage' ? new THREE.MeshBasicMaterial({ map: src.emissiveMap ?? src.map, toneMapped: false }) : makeMaterial(src, atlas);
+        mat = OUTSIDE.has(src.name) ? new THREE.MeshBasicMaterial({ map: src.map ?? src.emissiveMap, toneMapped: false, alphaTest: src.name === 'leaves' ? 0.45 : 0, side: THREE.DoubleSide }) : makeMaterial(src, atlas);
         mat.name = src.name;
         const map = (mat as THREE.MeshStandardMaterial).map;
         if (map) map.anisotropy = maxAniso;
@@ -171,6 +199,10 @@ export async function loadWorld(renderer: THREE.WebGLRenderer, progress: (v: num
         m.envMapIntensity *= 0.35;
       }
     }
+    if (m.transparent && !m.map && m.opacity > 0.95) {
+      m.transparent = false;
+      m.depthWrite = true;
+    } // 磨砂玻璃几乎不透，按不透明画更省
     if (m.transparent) {
       m.depthWrite = false;
       m.envMapIntensity = 0.7;
@@ -204,6 +236,17 @@ export async function loadWorld(renderer: THREE.WebGLRenderer, progress: (v: num
     setOverview(on) {
       for (const o of [...upper, ...roofs]) o.visible = !on;
       scene.background = on ? dark : day;
+    },
+    async refine() {
+      if (!small || lite || renderer.capabilities.maxTextureSize < manifest.lightSize) return;
+      for (const n of ATLASES) {
+        const full = await textures.loadAsync(url(`light_${n}.webp`));
+        const t = lights[n];
+        t.dispose(); // 尺寸变了，显存里的旧图要先放掉
+        t.source = full.source;
+        t.needsUpdate = true;
+        await new Promise((r) => setTimeout(r, 300));
+      }
     },
   };
 }

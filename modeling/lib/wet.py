@@ -211,6 +211,10 @@ def backdrop(L):
         uv.append([(i / n * 2, 0), (i / n * 2, 1), ((i + 1) / n * 2, 1), ((i + 1) / n * 2, 0)])
     m.add(v, f, "foliage", False, uv)
     m.done()
+    m = Mesh("Backdrop_Leaves", props=dict(kind="backdrop"), atlas="none")      # 近处的枝叶
+    x0, x1, y = L.x0 - 1.6, L.x1 + 1.6, L.bal + 1.7
+    m.add([(x0, y, -1.0), (x1, y + .5, -1.0), (x1, y + .5, 3.4), (x0, y, 3.4)], [(0, 1, 2, 3)], "leaves", False, [[(0, 0), (1, 0), (1, 1), (0, 1)]])
+    m.done()
 
 
 def build(L):

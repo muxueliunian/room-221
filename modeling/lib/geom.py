@@ -372,3 +372,78 @@ def rrect(w, h, r, n=4):
             a = math.radians(a0 + 90 * i / n)
             out.append((cx + r * math.cos(a), cy + r * math.sin(a)))
     return out
+
+
+def _parts(me):
+    """把网格分成“绕向一致、连在一起”的块，返回每个面的块号"""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    nv, nf, nl = len(me.vertices), len(me.polygons), len(me.loops)
+    co, vi, tot = np.empty(nv * 3), np.empty(nl, "i4"), np.empty(nf, "i4")
+    me.vertices.foreach_get("co", co)
+    me.loops.foreach_get("vertex_index", vi)
+    me.polygons.foreach_get("loop_total", tot)
+    _, w = np.unique(np.round(co.reshape(-1, 3) * 2e5).astype("i8"), axis=0, return_inverse=True)      # 位置相同的点算同一个
+    w = w.ravel()
+    f = np.repeat(np.arange(nf), tot)
+    start = np.concatenate([[0], np.cumsum(tot)[:-1]])
+    nxt = np.arange(nl) + 1
+    nxt[start + tot - 1] = start
+    key, ei, ej = {}, [], []
+    for i, e in enumerate(zip(w[vi].tolist(), w[vi[nxt]].tolist())):
+        key.setdefault(e, int(f[i]))
+    for (p, q), i in key.items():                      # 同一条边，两个面走的方向相反才算一致
+        j = key.get((q, p))
+        if j is not None and i < j:
+            ei.append(i)
+            ej.append(j)
+    return connected_components(coo_matrix((np.ones(len(ei), "i1"), (ei, ej)), shape=(nf, nf)), directed=False)[1]
+
+
+def orient(objects, eyes, clear=(), rays=9000):
+    """把朝里的面翻到朝外。Blender 里两面都看得见，网页只画正面、光照也只烘正面，朝里的面在网页里会发黑或者消失。
+    做法：站在参观的人会到的位置朝四面八方看，每一块看到的是正面还是背面，背面多就整块翻过来。clear 是看得穿的材质。"""
+    from mathutils.bvhtree import BVHTree
+    V, F, own, parts = [], [], [], []
+    n0 = 0
+    for k, o in enumerate(objects):
+        me = o.data
+        n = len(V)
+        V += [tuple(o.matrix_world @ v.co) for v in me.vertices]
+        F += [[n + i for i in p.vertices] for p in me.polygons]
+        lab = _parts(me)
+        parts.append(lab + n0)
+        n0 += int(lab.max()) + 1
+        see = [m.name in clear for m in me.materials]
+        own += [see[p.material_index] for p in me.polygons]
+    lab = np.concatenate(parts)
+    tree = BVHTree.FromPolygons(V, F)
+    good, bad = np.zeros(n0), np.zeros(n0)
+    rng = np.random.default_rng(3)
+    for e in eyes:
+        D = rng.normal(size=(rays, 3))
+        D /= np.linalg.norm(D, axis=1)[:, None]
+        for d in D:
+            d, p = Vector(d), Vector(e)
+            for _ in range(6):                          # 遇到玻璃继续往前看
+                hit, nrm, i, _t = tree.ray_cast(p, d, 12)
+                if i is None:
+                    break
+                (good if nrm.dot(d) < 0 else bad)[lab[i]] += 1
+                if not own[i]:
+                    break
+                p = hit + d * 1e-4
+    flip = bad > good * 1.2
+    total = 0
+    for o, l in zip(objects, parts):
+        k = np.nonzero(flip[l])[0]
+        if len(k):
+            import bmesh
+            bm = bmesh.new()
+            bm.from_mesh(o.data)
+            bm.faces.ensure_lookup_table()
+            bmesh.ops.reverse_faces(bm, faces=[bm.faces[int(i)] for i in k])
+            bm.to_mesh(o.data)
+            bm.free()
+            total += len(k)
+    return total

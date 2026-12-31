@@ -34,7 +34,9 @@ npm run dev
 
 ## 在自己电脑上用显卡出图和烘焙
 
-不用装 Blender，脚本用的是 Python 版的 Blender（`bpy` 5.3.1）。它只认 **Python 3.13（64 位）**，别的版本装不上。到 [python.org](https://www.python.org/downloads/) 装 3.13，在项目目录打开 PowerShell，第一次先准备环境：
+不用装 Blender，脚本用的是 Python 版的 Blender（`bpy` 5.3.1）。它只认 **Python 3.13（64 位）**，别的版本装不上。
+
+第一次使用先准备环境（`modeling\.venv` 已经有了就跳过）。到 [python.org](https://www.python.org/downloads/) 装 3.13，在项目目录打开 PowerShell。如果提示 `py` 找不到 3.13，把 `py -3.13` 换成 3.13 的 `python.exe` 完整路径：
 
 ```powershell
 py -3.13 -m venv modeling\.venv
@@ -47,26 +49,34 @@ modeling\.venv\Scripts\python -m pip install -r modeling\requirements.txt
 modeling\.venv\Scripts\python modeling\render.py
 ```
 
-**给网页烘焙**光照和模型，存到 `public\models\`：
+**给网页烘焙**光照和模型，一条命令做完搭建、烘焙、压缩、检查：
 
 ```powershell
-modeling\.venv\Scripts\python modeling\build.py; npm run optimize; npm run check
+npm run bake -- --size 4096 --samples 256
 ```
 
-- 启动时会打印用的是哪块显卡，例如 `渲染设备：OPTIX，NVIDIA GeForce ...`。顺序是 OptiX、CUDA、HIP（A 卡），都没有就用处理器。想强制用处理器，先运行 `$env:ROOM221_DEVICE = "CPU"`。N 卡和 A 卡都请先更新到较新的驱动。
-- 只渲染一个机位、换大小或采样数：`render.py room --long 3840 --samples 512`。机位名在 `modeling/views.json`。
-- 阳光照进来、能看见光束的版本：`render.py room --mood sun`。照片里没有这种光，是另做的氛围。
-- 改了材质或摆放之后正常运行即可；只换机位、没改模型时加 `--reuse` 可以跳过搭建。
-- 被子、衣服、窗帘是布料模拟的，结果缓存在 `modeling/cache/`，参数不变就直接用。
-- 单看一件素材：`studio.py chair`；同类素材合影：`gallery.py shoes`。
+- 任何一步出错都会停下并说明原因，`public\models\` 保持原样；全部检查通过才会整体替换。中间结果在 `modeling\.work\`，不进仓库。
+- 显存不够（报 `Out of memory`）就改成 `--size 2048 --samples 256`。
+- 完成后用 `npm run dev` 看效果，满意再提交 `public\models\` 整个文件夹。里面只有生成的模型和贴图。
 
-### 可选：换成扫描贴图
+其他说明：
+
+- 启动时会打印用的是哪块显卡，例如 `渲染设备：OPTIX，NVIDIA GeForce ...`。顺序是 OptiX、CUDA、HIP（A 卡），都没有就用处理器。想强制用处理器，先运行 `$env:ROOM221_DEVICE = "CPU"`。显卡驱动请更新到较新的版本。
+- 只渲染一个机位、换大小或采样数：`modeling\.venv\Scripts\python modeling\render.py room --long 3840 --samples 512`。机位名在 `modeling\views.json`，加 `--crop 0,.6,1,1` 只渲染一块（左,上,右,下）。
+- 阳光照进来、能看见光束的版本：再加 `--mood sun`。照片里没有这种光，是另做的氛围。
+- 只换机位、没改模型时加 `--reuse` 可以跳过搭建。
+- 被子、衣服、窗帘是布料模拟的，结果缓存在 `modeling\cache\`，参数不变就直接用。
+- 单看一件素材：`studio.py chair`；同类素材合影：`gallery.py shoes`，都用 `modeling\.venv\Scripts\python` 运行。
+
+### 可选：扫描贴图
 
 ```powershell
 modeling\.venv\Scripts\python modeling\fetch_textures.py
 ```
 
-会从 [ambientCG](https://ambientcg.com) 下载 4 张 CC0 贴图（布纹、墙面、喷漆金属、手印），存到 `modeling\.textures\`，来源和许可记在同目录的 `SOURCES.md`。下载不到的那几张继续用程序生成的，不影响使用。
+从 [ambientCG](https://ambientcg.com) 下载 4 张 CC0 贴图（布纹、墙面、喷漆金属、手印）到 `modeling\.textures\`，来源和许可记在同目录的 `SOURCES.md`。下载过以后，出图和烘焙会自动用上，烘焙时来源说明会一起放进 `public\models\SOURCES.md`。没下载就用程序生成的，不影响使用。
+
+觉得纹理太粗、太明显，改 `modeling\scan_textures.json`：`size` 是平铺一遍的米数，`strength` 是强度，`enabled` 改成 `false` 就停用这一张。改完不用重新下载。
 
 ## 目录
 
@@ -82,4 +92,4 @@ src/                       网页（Three.js + TypeScript，没有用框架）
 
 ## 素材来源
 
-模型和贴图全部由 `modeling/` 里的脚本生成，仓库里没有第三方素材（上面可选的扫描贴图只存在你自己的电脑上）。照片里的品牌标志、聊天内容、门上告示的文字、动漫图案和玩偶角色都换成了中性的替代图案。原始照片不在这个仓库里。
+模型和贴图全部由 `modeling/` 里的脚本生成，默认没有第三方素材。如果用了可选的扫描贴图，处理过的小图会进入 `public/models/detail/`，来源见 `public/models/SOURCES.md`（ambientCG，CC0 1.0）。照片里的品牌标志、聊天内容、门上告示的文字、动漫图案和玩偶角色都换成了中性的替代图案。原始照片不在这个仓库里。

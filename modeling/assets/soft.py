@@ -395,6 +395,7 @@ def shorts(m, key, M):
     P = cached(key, (np.round(W, 4).tobytes(), len(pin), "v2"), lambda: dict(V=simulate(W, F, (), 46, .25, (), pin, 9, .05, .32, self_d=.006, dist=.006, quality=5, damp=2.5)))["V"].astype(float)
     nb = edge_count(F, nt)
     P = smooth_loop(relax(P, F, 3, .5), nb, 3)
+    F = F[:, ::-1]                        # 外轮廓是反着走的，把面翻到朝外
     c = uv[F].mean(1)
     top, band = np.arange(len(F)) < nt, c[:, 1] > -.034
     flip = np.column_stack([-uv[:, 0], uv[:, 1]])

@@ -7,6 +7,15 @@ from . import bunk_setup, dressing, furniture, geom, layout, materials, room, te
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 
 
+def eyes(L):
+    """参观的人会站到、蹲到、坐到的位置"""
+    at = [(x, y, z) for x in (-.35, .1, .55) for y in (-.5, -1.6, -2.8, -4.3) for z in (.3, .9, 1.6, 2.6)]
+    at += [(x, L.bal / 2, z) for x in (L.x0 + .4, -.4, .5) for z in (.3, .9, 1.6)]
+    at += [((L.pw + L.pc) / 2 + dx, L.py0 + d, z) for dx in (-.1, .25) for d in (.35, 1.1, 1.8) for z in (.3, .9, 1.6)]
+    at += [((L.bx0 + L.bx1) / 2 + dx, (L.py0 + L.py1) / 2 + dy, z) for dx in (-.35, .25) for dy in (-.35, .35) for z in (.4, 1.0, 1.6)]
+    return at + [tuple(L.seat)]
+
+
 def build(work, stats=False):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     os.makedirs(work, exist_ok=True)
@@ -22,6 +31,10 @@ def build(work, stats=False):
             for o in geom.OBJECTS[n:]:
                 o["atlas"] = "small"
         print(f"{mod.__name__}: {len(geom.OBJECTS) - n} 件，{time.time() - t:.0f} 秒", flush=True)
+    t = time.time()
+    bpy.context.view_layer.update()
+    n = geom.orient(geom.OBJECTS, eyes(L), {"glass", "water_bottle", "water"})
+    print(f"面的朝向检查：翻正 {n} 个面，{time.time() - t:.0f} 秒", flush=True)
     tris = lambda o: sum(len(p.vertices) - 2 for p in o.data.polygons)
     if stats:
         for o in sorted(geom.OBJECTS, key=lambda o: -len(o.data.loops)):

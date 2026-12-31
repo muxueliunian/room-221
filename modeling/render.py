@@ -42,7 +42,7 @@ if a.mood == "sun":
     lighting.haze(L, a.haze)
     sc.cycles.adaptive_threshold = .01
 sc.cycles.use_denoising = True
-lighting.look(contrast="AgX - Medium High Contrast" if a.mood == "sun" else "AgX - Medium High Contrast", exposure=a.exposure if a.exposure is not None else (1.9 if a.mood == "sun" else .6))
+lighting.look(contrast="AgX - Medium High Contrast" if a.mood == "sun" else "AgX - Medium High Contrast", exposure=a.exposure if a.exposure is not None else (1.9 if a.mood == "sun" else .65))
 os.makedirs(a.out, exist_ok=True)
 for name in a.views or V:
     v, t = V[name], time.time()

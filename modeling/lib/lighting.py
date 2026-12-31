@@ -1,5 +1,5 @@
 """灯光、设备选择和两种氛围。
-平时（day）：日光灯开着，阳台门和窗进天光，没有任何补光。
+平时（day）：日光灯开着，阳台门和窗进天光，只有一片朝上的柔光代替地面的反光。
 阳光（sun）：下午的太阳从阳台门斜照进来，关灯，空气里有薄薄的浮尘。照片里没有这种光，是另做的氛围。"""
 import math
 import os
@@ -74,10 +74,12 @@ def setup(L, mood="day"):
         b.inputs["Emission Strength"].default_value = 14 * k
         b.inputs["Emission Color"].default_value = (1, .97, .90, 1)
     if k:
-        # 灯管：细长的光源，不补别的光
+        # 灯管：细长的光源
         for i, y in enumerate(L.D["lights"]["tube_y"]):
-            _area(f"L_tube_{i}", (x, y, H - .075), (n, .026), 38, color=(1, .965, .90))
-            _area(f"L_tube_up_{i}", (x, y, H - .066), (n, .026), 5, (math.pi, 0, 0), (1, .965, .90))
+            _area(f"L_tube_{i}", (x, y, H - .075), (n, .026), 34, color=(1, .965, .90))
+            _area(f"L_tube_up_{i}", (x, y, H - .066), (n, .10), 20, (math.pi, 0, 0), (1, .965, .90))
+        # 地面和桌面反上去的光：朝上的大片柔光，只照天花和上半截墙，再弹回下铺，天花不发灰、床底看得清
+        _area("L_bounce", (x, L.y0 / 2, 1.75), (1.3, 4.3), 30, (math.pi, 0, 0), (1, .975, .94))
         _area("L_passage", ((L.pw + L.pc) / 2, L.py0 + 1.1, L.ph - .07), (.22, .22), 15, color=(1, .97, .92))
         _area("L_bath", ((L.bx0 + L.bx1) / 2 + .05, (L.py0 + L.py1) / 2, L.ph - .02), (.24, .24), 24, color=(1, .98, .94))
     else:
@@ -116,7 +118,7 @@ def haze(L, density=.010):
 def hide_backdrop():
     """背景板只给眼睛看，不参与照明，否则会把阳台染绿。"""
     for o in bpy.data.objects:
-        if o.name == "Backdrop_Trees":
+        if o.name.startswith("Backdrop_"):
             o.visible_diffuse = o.visible_glossy = o.visible_shadow = o.visible_volume_scatter = False
 
 
