@@ -62,7 +62,7 @@ npm run bake -- --size 4096 --samples 256
 其他说明：
 
 - 启动时会打印用的是哪块显卡，例如 `渲染设备：OPTIX，NVIDIA GeForce ...`。顺序是 OptiX、CUDA、HIP（A 卡），都没有就用处理器。想强制用处理器，先运行 `$env:ROOM221_DEVICE = "CPU"`。显卡驱动请更新到较新的版本。
-- 只渲染一个机位、换大小或采样数：`modeling\.venv\Scripts\python modeling\render.py room --long 3840 --samples 512`。机位名在 `modeling\views.json`，加 `--crop 0,.6,1,1` 只渲染一块（左,上,右,下）。
+- 只渲染一个机位、换大小或采样数：`modeling\.venv\Scripts\python modeling\render.py room --long 3840 --samples 512`。机位名在 `modeling\views.json`，`room-now` 和最近一张实拍（晚上、收拾到一半）同一个角度，主房间的床铺、桌面和地上物件都按它摆。加 `--crop 0,.6,1,1` 只渲染一块（左,上,右,下）。
 - 阳光照进来、能看见光束的版本：再加 `--mood sun`。照片里没有这种光，是另做的氛围。
 - 只换机位、没改模型时加 `--reuse` 可以跳过搭建。
 - 被子、衣服、窗帘是布料模拟的，结果缓存在 `modeling\cache\`，参数不变就直接用。

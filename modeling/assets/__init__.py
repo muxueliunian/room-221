@@ -1,6 +1,6 @@
 """素材目录。STUDIO：名字 -> 单独搭建这个素材的函数，给 studio.py 逐个检查用。"""
 from lib.geom import Mesh, at, rot
-from . import bunk, chair, fixtures, openings, sanitary, shoes, soft, stuff, tech, wood
+from . import bunk, chair, daily, fixtures, openings, sanitary, shoes, soft, stuff, tech, wood
 
 BED = [("box", (-.45, -1.0, -.3), (.45, 1.0, 0.0))]
 
@@ -14,6 +14,16 @@ def _one(fn):
 
 
 STUDIO = {
+    "office_chair": _one(lambda m: daily.office_chair(m, 0, 0, 0)),
+    "sling": _one(lambda m: daily.sling_bag(m, at(0, 0, .06), [(.20, .02, .05), (.27, .03, .06), (.32, .05, .02), (.33, .06, -.10)])),
+    "quilt_bag": _one(lambda m: daily.quilt_bag(m, at(0, 0, .15))),
+    "mat": _one(lambda m: daily.bamboo_mat(m, -.2, .2, .3, -.3, 0)),
+    "bowl": _one(lambda m: (daily.bagged_bowl(m, at(0, 0, 0)), daily.small_tray(m, at(.17, -.05, 0)))),
+    "umbrella": _one(lambda m: daily.umbrella(m, at(0, 0, 0) @ rot("Y", 60))),
+    "tote_box": _one(lambda m: (daily.storage_tote(m, at(0, 0, 0)), daily.tall_box(m, at(.35, 0, 0)), daily.hard_case(m, at(.52, -.1, 0)), daily.lying_roll(m, at(.70, -.1, .045)), daily.wrapper(m, at(0, -.25, .02)), daily.tissue_ball(m, at(.2, -.25, 0)))),
+    "tote": _one(lambda m: daily.tote(m, at(0, 0, .21) @ rot("X", 90))),
+    "case_silver": lambda L: stuff.suitcase("s", 0, 0, 0, .42, .27, .62, "suitcase_silver", 11, True),
+    "case_lay": lambda L: stuff.suitcase("s", 0, 0, 0, .44, .29, .66, lay=True),
     "cushion": _one(lambda m: soft.pink_cushion(m, at(0, 0, .3) @ rot("X", 70))),
     "pillow": _one(lambda m: soft.pillow(m, "pillow_bunk", at(0, 0, .06))),
     "lounge": _one(lambda m: soft.lounge_back(m, at(0, 0, .4) @ rot("X", 70))),

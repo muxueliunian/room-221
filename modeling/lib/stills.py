@@ -11,9 +11,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 FUZZ = {
     "Towel_Striped": ("stripes", 330000, .0042, .00034, .9),
     "Blanket": ("plaid_blanket", 120000, .0040, .00022, .8),
-    "Plush": ("fluff", 420000, .0052, .00026, .5),
     "Door_Mat": ("mat_pile", 160000, .0050, .00050, .4),
-    "Hoodie_Chair": ("hoodie", 420000, .0013, .00012, .6),
+    "Clothes_Left_Lower": ("charcoal", 300000, .0013, .00012, .6),
     "Towel_Blue": ("towel_blue", 300000, .0040, .00034, .9),
     "Bedding_Left_Loft": ("sweater", 90000, .0034, .00020, .8),
 }

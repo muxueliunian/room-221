@@ -33,7 +33,7 @@ def build(work, stats=False):
         print(f"{mod.__name__}: {len(geom.OBJECTS) - n} 件，{time.time() - t:.0f} 秒", flush=True)
     t = time.time()
     bpy.context.view_layer.update()
-    n = geom.orient(geom.OBJECTS, eyes(L), {"glass", "water_bottle", "water"})
+    n = geom.orient(geom.OBJECTS, eyes(L), {"glass", "water_bottle", "water", "film_clear"})
     print(f"面的朝向检查：翻正 {n} 个面，{time.time() - t:.0f} 秒", flush=True)
     tris = lambda o: sum(len(p.vertices) - 2 for p in o.data.polygons)
     if stats:

@@ -5,7 +5,7 @@ from lib.geom import Mesh, at, rot, rrect, collide, spline
 from lib.sim import organic
 
 
-def bottle(m, x, y, z, cap="red", label="label_red", h=.315, r=.0445, handle=False, tilt=None):
+def bottle(m, x, y, z, cap="red", label="label_red", h=.315, r=.0445, handle=False, tilt=None, liquid="water", level=.56):
     """1.5 升左右的水瓶：花瓣底、腰部凹筋、肩部弧线、瓶口螺纹、竖纹瓶盖、标签、里面的水"""
     M = at(x, y, z) @ (tilt or at(0, 0, 0))
     with m.under(M):
@@ -35,8 +35,8 @@ def bottle(m, x, y, z, cap="red", label="label_red", h=.315, r=.0445, handle=Fal
         m.add(V, F, "water_bottle", True)
         m.add(V[:n], [tuple(range(n))[::-1]], "water_bottle")
         # 水面以下
-        lvl = h * .56
-        m.lathe([(0, .008), (r * .80, .008), (r * .955, .022), (r * .955, lvl), (0, lvl)], "water", 28)
+        lvl = h * level
+        m.lathe([(0, .008), (r * .80, .008), (r * .955, .022), (r * .955, lvl), (0, lvl)], liquid, 28)
         if label:
             V, F, U = [], [], []
             for i in range(n + 1):
@@ -136,7 +136,7 @@ def carton(m, M, w, d, h, open_=False, tape=True, seed=0):
             m.box((-w / 2 - .0006, -.024, h * .35), (-w / 2 + .0006, .024, h), "tape", 0)
 
 
-def paper_bag(m, M, w, d, h, mat="bag_dark"):
+def paper_bag(m, M, w, d, h, mat="bag_dark", logo="gold"):
     """纸袋：侧面折线内凹、上口折边、绳提手"""
     with m.under(M):
         a, b = w / 2, d / 2
@@ -156,13 +156,14 @@ def paper_bag(m, M, w, d, h, mat="bag_dark"):
         for s in (-1, 1):
             y = s * b * .86
             m.tube(spline([(-.05, y, h * .93), (-.05, y + s * .004, h * 1.02), (-.03, y + s * .012, h * 1.24), (.0, y + s * .016, h * 1.29), (.03, y + s * .012, h * 1.24), (.05, y + s * .004, h * 1.02), (.05, y, h * .93)], 4), .0026, "brown", 8)
-        m.box((-w * .16, -b * .97 - .0016, h * .36), (w * .16, -b * .97 + .002, h * .60), "gold", 0)
+        m.box((-w * .16, -b * .97 - .0016, h * .36), (w * .16, -b * .97 + .002, h * .60), logo, 0)
 
 
-def suitcase(name, x, y, deg, w, d, h, mat="suitcase"):
-    """拉杆箱：竖筋壳体、护角、拉链一圈、密码锁、提手、拉杆底座、四个万向轮"""
+def suitcase(name, x, y, deg, w, d, h, mat="suitcase", ribs=7, frame=False, lay=False):
+    """拉杆箱：竖筋壳体、护角、拉链一圈、密码锁、提手、拉杆底座、四个万向轮。
+    ribs 竖筋条数；frame 铝框箱，中缝是一圈黑框加卡扣；lay 平放，轮子那头朝局部 -y"""
     m = Mesh(name, (x, y, 0), dict(kind="suitcase", label="行李箱"))
-    with m.under(at(x, y, 0) @ rot("Z", deg)):
+    with m.under(at(x, y, 0) @ rot("Z", deg) @ (at(0, -h / 2, d / 2 + .004) @ rot("X", -90) if lay else at(0, 0, 0))):
         z0 = .058
         H = h - z0
         n = 28
@@ -175,15 +176,25 @@ def suitcase(name, x, y, deg, w, d, h, mat="suitcase"):
         m.add(V[-k:], [tuple(range(k))], mat)
         # 前后竖筋：圆角凸条
         for s in (-1, 1):
-            for i in range(-3, 4):
-                cx = i * w * .125
-                m.tube([(cx, s * d * .47, z0 + .040), (cx, s * (d / 2 + .0020), z0 + .062), (cx, s * (d / 2 + .0028), z0 + H / 2), (cx, s * (d / 2 + .0020), z0 + H - .062), (cx, s * d * .47, z0 + H - .040)], .0085, mat, 10)
+            for i in range(ribs):
+                cx = (i - (ribs - 1) / 2) * w * .75 / (ribs - 1)
+                m.tube([(cx, s * d * .47, z0 + .040), (cx, s * (d / 2 + .0020), z0 + .062), (cx, s * (d / 2 + .0028), z0 + H / 2), (cx, s * (d / 2 + .0020), z0 + H - .062), (cx, s * d * .47, z0 + H - .040)], .0085 * min(1, 7.5 / ribs), mat, 10)
         # 拉链
         zz = [(p[0], 0, p[1]) for p in rrect(w + .003, H - .004, .055, 8)]
         with m.under(at(0, 0, z0 + H / 2)):
-            m.tube([(p[0], -.007, p[2]) for p in zz], .0026, "gasket", 6, closed=True)
-            m.tube([(p[0], .007, p[2]) for p in zz], .0026, "gasket", 6, closed=True)
-            m.tube(zz, .0032, "zipper", 6, closed=True)
+            if frame:
+                m.molding(zz, [(.003, -.021), (-.004, -.019), (-.004, -.003), (-.002, 0), (-.004, .003), (-.004, .019), (.003, .021)], "black", up=(0, 1, 0))
+                for k in range(26):                 # 铆钉
+                    p = zz[int(k * len(zz) / 26)]
+                    for q in (-.012, .012):
+                        m.cyl((p[0] * .99, q, p[2] * .99), (p[0] * 1.0 + math.copysign(.0052, p[0]) * (abs(p[0]) > w * .45), q, p[2] + math.copysign(.0052, p[2]) * (abs(p[2]) > H * .45)), .0026, "bolt", 8)
+                for z in (-H * .24, H * .24):       # 卡扣
+                    m.box((w / 2 - .002, -.017, z - .034), (w / 2 + .012, .017, z + .034), "dark_grey", .004)
+                    m.box((w / 2 + .010, -.010, z - .022), (w / 2 + .015, .010, z + .022), "alu", .002)
+            else:
+                m.tube([(p[0], -.007, p[2]) for p in zz], .0026, "gasket", 6, closed=True)
+                m.tube([(p[0], .007, p[2]) for p in zz], .0026, "gasket", 6, closed=True)
+                m.tube(zz, .0032, "zipper", 6, closed=True)
         # 侧面密码锁、顶部提手
         m.box((w / 2 - .002, -.020, z0 + H * .62), (w / 2 + .006, .020, z0 + H * .76), "dark_grey", .003)
         for i in range(3):
@@ -212,6 +223,8 @@ def suitcase(name, x, y, deg, w, d, h, mat="suitcase"):
                             m.lathe([(0, -.005), (.018, -.005), (.0245, -.0035), (.0250, 0), (.0245, .0035), (.018, .005), (0, .005)], "rubber", 24)
                             m.lathe([(0, -.0058), (.009, -.0058), (.010, .0058), (0, .0058)], "grey_leg", 14)
     m.done()
+    if lay:
+        d, h = h, d
     a = math.radians(deg)
     ex, ey = abs(w / 2 * math.cos(a)) + abs(d / 2 * math.sin(a)), abs(w / 2 * math.sin(a)) + abs(d / 2 * math.cos(a))
     collide(x - ex, y - ey, x + ex, y + ey, 0, h)
@@ -266,12 +279,12 @@ def backpack(m, M):
             m.tube([(s * .160, -.052, .196), (s * .178, -.020, .200), (s * .178, .022, .200), (s * .160, .052, .196)], .0040, "rubber", 8)
 
 
-def fold_table(m, M):
+def fold_table(m, M, top="light_wood", pad=True):
     """床上小折叠桌：木纹桌面、塑料包边、两组弯管腿、防滑套、折叠铰链。桌面 0.60 x 0.40，高 0.27"""
     with m.under(M):
         o = [(p[0], p[1]) for p in rrect(.60, .40, .045, 7)]
         with m.under(at(0, 0, .254)):
-            m.prism(o, .0145, "light_wood", 0, True)
+            m.prism(o, .0145, top, 0, True)
         m.tube([(p[0] * 1.001, p[1] * 1.001, .2612) for p in o], .0078, "white", 8, closed=True)
         for s in (-1, 1):
             x = s * .235
@@ -283,6 +296,8 @@ def fold_table(m, M):
                 m.box((x - .016, y - .012, .240), (x + .016, y + .012, .2545), "alu", .002)
                 m.cyl((x, y - .014, .246), (x, y + .014, .246), .0042, "bolt", 10)
         # 鼠标垫：有厚度、锁边，图案为抽象色块
+        if not pad:
+            return
         with m.under(at(0, 0, .2690)):
             m.prism(rrect(.565, .335, .012, 4), .0028, "mousepad", 0, True)
             m.tube([(p[0], p[1], .0016) for p in rrect(.565, .335, .012, 4)], .0019, "navy", 6, closed=True)

@@ -171,7 +171,7 @@ def sheet_teal():
     n = 512
     im = img(flat(n, n, (150, 170, 168)))
     d = ImageDraw.Draw(im)
-    for c, k in (((196, 186, 162), 16), ((205, 212, 206), 14), ((128, 152, 154), 10)):
+    for c, k in (((174, 178, 164), 16), ((180, 194, 188), 14), ((136, 158, 158), 10)):
         for _ in range(k):
             x, y = rng.uniform(0, n, 2)
             for a in range(5):
@@ -603,8 +603,150 @@ def box_side():
     return im
 
 
+# ---------- 2026-12-31 新照片里的东西 ----------
+def _slats(n, w, seed):
+    """竹席：横着的细篾条，每根宽 w 像素，按篾条给深浅，隔一段压一道棉线"""
+    r = np.random.default_rng(seed)
+    y, x = np.mgrid[0:n, 0:n]
+    i = y // w
+    return r, x, y, i, np.sin((y % w + .5) / w * math.pi)
+
+
+def bamboo():
+    n, w = 512, 8
+    r, x, y, i, e = _slats(n, w, 5)
+    tone = r.normal(0, 1, (n // w, 1))
+    fib = noise(n, n, 6, 4, (1, 24))
+    a = np.array((200, 163, 94.0)) + tone[i[:, 0]][..., None] * np.array((13, 13, 12)) + fib[..., None] * np.array((15, 15, 13))
+    a *= (.66 + .34 * e ** .5)[..., None]
+    for k in range(n // w):                     # 竹节：偶尔一道深色
+        for _ in range(r.integers(0, 2)):
+            c = r.integers(0, n - 6)
+            a[k * w + 1:(k + 1) * w - 1, c:c + 4] *= .78
+    t = np.abs((x % 256) - 128) < 3             # 棉线
+    a[t & ((i + x // 256) % 2 == 0)] = (212, 186, 122)
+    return img(a)
+
+
+def n_bamboo():
+    n, w = 256, 8
+    r, x, y, i, e = _slats(n, w, 5)
+    return normal(e ** .6 * 1.2 + noise(n, n, 4, 3, (1, 20)) * .25, 1.2)
+
+
+def _worm(n=256):
+    """拖鞋面上弯弯曲曲的凸纹"""
+    r = np.random.default_rng(9)
+    p, d1, d2 = r.uniform(0, n, (190, 2)), np.full((n, n), 1e9), np.full((n, n), 1e9)
+    y, x = np.mgrid[0:n, 0:n]
+    x, y = x + 5 * np.sin(y * 2 * math.pi * 6 / n), y + 5 * np.sin(x * 2 * math.pi * 5 / n)
+    for a, b in p:
+        dx, dy = np.abs(x - a) % n, np.abs(y - b) % n
+        d = np.hypot(np.minimum(dx, n - dx), np.minimum(dy, n - dy))
+        d2 = np.where(d < d1, d1, np.minimum(d2, d))
+        d1 = np.minimum(d1, d)
+    return np.clip((d2 - d1) / 4.5, 0, 1)
+
+
+def eva_crackle():
+    h = _worm()[..., None]
+    return img(np.array((226, 218, 198.0)) * h + np.array((172, 160, 136.0)) * (1 - h))
+
+
+def n_crackle():
+    return normal(_worm(), 1.8)
+
+
+def checks(c, k=16):
+    """泡泡纱小方格"""
+    n = 256
+    y, x = np.mgrid[0:n, 0:n]
+    a = ((x // k) % 2 + (y // k) % 2)[..., None] / 2.0
+    b = np.array(c, float) * (1 - a) + (np.array(c, float) * .45 + 255 * .55) * a
+    return img(b + noise(n, n, 12, 3)[..., None] * 8)
+
+
+def floral_peach():
+    """粉橙底的大花被面"""
+    n = 512
+    r = np.random.default_rng(31)
+    im = img(flat(n, n, (232, 186, 160)) + noise(n, n, 3, 3)[..., None] * 8)
+    d = ImageDraw.Draw(im)
+    for c, k, s in (((168, 196, 190), 9, 1.5), ((240, 214, 150), 10, 1.2), ((222, 140, 132), 9, 1.3), ((244, 232, 220), 12, .9)):
+        for _ in range(k):
+            x, y, q = *r.uniform(0, n, 2), r.uniform(0, 1.2)
+            for a in range(6):
+                an, m = a * 1.047 + q, r.uniform(20, 30) * s
+                px, py = x + math.cos(an) * m, y + math.sin(an) * m
+                for ox in (-n, 0, n):
+                    for oy in (-n, 0, n):
+                        d.ellipse([px - m * .62 + ox, py - m * .62 + oy, px + m * .62 + ox, py + m * .62 + oy], fill=c)
+            for ox in (-n, 0, n):
+                d.ellipse([x - 9 * s + ox, y - 9 * s, x + 9 * s + ox, y + 9 * s], fill=(206, 150, 84))
+    return im.filter(ImageFilter.GaussianBlur(5))
+
+
+def box_black():
+    """黑色包装盒正面：图标和色块，没有可读的字和品牌"""
+    w, h = 256, 768
+    im = img(flat(h, w, (24, 25, 28)) + noise(h, w, 3, 3)[..., None] * 3)
+    d = ImageDraw.Draw(im)
+    d.rectangle([96, 330, 150, 384], fill=(196, 200, 204))
+    r = np.random.default_rng(4)
+    for _ in range(90):
+        x, y = 98 + 5 * r.integers(0, 10), 332 + 5 * r.integers(0, 10)
+        d.rectangle([x, y, x + 4, y + 4], fill=(24, 25, 28))
+    for j in range(3):
+        for i in range(3):
+            x, y = 34 + i * 70, 430 + j * 62
+            c = ((168, 172, 176), (70, 168, 178), (190, 160, 96))[(i * 2 + j) % 3]
+            (d.ellipse if (i + j) % 2 else d.rectangle)([x, y, x + 34, y + 22], outline=c, width=3)
+            d.rectangle([x - 2, y + 30, x + 38, y + 33], fill=(120, 124, 128))
+    d.rectangle([52, 668, 204, 690], fill=(206, 208, 210))
+    d.polygon([(52, 690), (76, 668), (52, 668)], fill=(24, 25, 28))
+    d.rectangle([64, 702, 192, 707], fill=(120, 124, 128))
+    return im
+
+
+def label_blue():
+    n = 256
+    im = Image.new("RGB", (n * 2, n), (28, 92, 184))
+    d = ImageDraw.Draw(im)
+    for k in (0, n):
+        d.rectangle([k + 26, 70, k + 122, 178], fill=(232, 238, 244))
+        for i in range(11):
+            d.rectangle([k + 36 + i * 7, 84, k + 36 + i * 7 + 2 + (i * 5) % 3, 142], fill=(30, 34, 40))
+        d.ellipse([k + 158, 62, k + 226, 130], outline=(214, 230, 244), width=8)
+        d.rectangle([k + 150, 158, k + 234, 168], fill=(214, 230, 244))
+    d.rectangle([0, 0, 2 * n, 14], fill=(120, 190, 226))
+    return im
+
+
+def deskmat():
+    """黑色桌垫：一角有压印的小六边形"""
+    n = 512
+    im = img(flat(n, n, (38, 39, 42)) + noise(n, n, 4, 4)[..., None] * 3)
+    d = ImageDraw.Draw(im)
+    r = np.random.default_rng(2)
+    for i in range(6):
+        for j in range(7):
+            if r.random() < i * .14:
+                continue
+            x, y, q = 34 + i * 40 + (j % 2) * 20, 34 + j * 36, 11
+            d.polygon([(x + q * math.cos(a * 1.0472 + .52), y + q * math.sin(a * 1.0472 + .52)) for a in range(6)], outline=(62, 64, 68))
+    return im
+
+
+def n_net():
+    """网布：一格一格的孔"""
+    n, c = 256, 16
+    y, x = np.mgrid[0:n, 0:n]
+    h = 1 - np.clip(1.5 - np.hypot(((x + (y // c % 2) * c // 2) % c - c / 2 + .5) / 5.6, (y % c - c / 2 + .5) / 5.6), 0, .8)
+    return normal(h * 2, 1.6)
+
+
 DETAIL = dict(n_weave=n_weave, n_terry=n_terry, n_knit=n_knit, n_powder=n_powder, n_plaster=n_plaster, n_wood=n_wood, n_wrinkle=n_wrinkle,
-              n_leather=n_leather, n_tread=n_tread, n_rib=n_rib, n_cloth=n_cloth, n_smooth=n_smooth, wear=wear, smudge=smudge)
+              n_leather=n_leather, n_tread=n_tread, n_rib=n_rib, n_cloth=n_cloth, n_smooth=n_smooth, wear=wear, smudge=smudge, n_bamboo=n_bamboo, n_crackle=n_crackle, n_net=n_net)
 
 ALL = dict(
     plaster=plaster, floor_tile=floor_tile, floor_tile_passage=lambda: floor_tile((204, 194, 183)), terrazzo=terrazzo, small_white_tile=small_white_tile,
@@ -614,6 +756,8 @@ ALL = dict(
     screen=screen, notice=notice, foliage=foliage, leaves=leaves, perforated=perforated, granite=granite, cardboard=cardboard,
     dusty=dusty, dusty_wire=lambda: dusty(.86), dust_film=dust_film, label_red=label_red, label_white=label_white, box_side=box_side,
     night=night, carbon=carbon, screen_game=screen_game, screen_laptop=screen_laptop,
+    bamboo=bamboo, eva_crackle=eva_crackle, check_pink=lambda: checks((232, 138, 164)), check_yellow=lambda: checks((238, 206, 112), 8),
+    floral_peach=floral_peach, box_black=box_black, label_blue=label_blue, deskmat=deskmat,
 )
 
 

@@ -247,7 +247,7 @@ def slide(m, M, mat="eva", tread="eva", bumps=True):
             h = .058 - .014 * v
             return w * math.copysign(abs(math.cos(an)) ** .72, math.cos(an)), y, .020 + rise(y) + h * math.sin(an) ** .72
 
-        m.sheet(strap, 26, 12, mat, .009)
+        m.sheet(strap, 26, 12, mat, .009, (.20, .10))
         if bumps:
             for j in range(7):
                 for i in range(4, 23, 2):
