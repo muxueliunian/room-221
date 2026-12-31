@@ -97,7 +97,7 @@ def table(D):
         white=((236, 236, 234), .45, 0, None, None),
         offwhite=((226, 222, 210), .6, 0, None, None),
         paper=((240, 240, 236), .9, 0, None, None),
-        chair_blue=((134, 170, 226), .42, 0, None, None),
+        chair_blue=((118, 174, 220), .42, 0, None, None),
         curtain=((100, 118, 142), .95, 0, None, None),
         pink=((222, 118, 146), .9, 0, None, None),
         khaki=((122, 116, 94), .95, 0, None, None),
@@ -166,7 +166,7 @@ for n, (t_, s_, k_) in list(DETAIL.items()):
 PLAIN = {"tube_light", "foliage", "screen", "screen_game", "screen_laptop", "led_blue", "glass", "frosted", "dark_glass", "water_bottle", "water", "dust", "gasket", "mirror", "lid_glass"}
 
 EMIT = {"tube_light": 14.0, "screen": 1.6, "screen_game": 2.6, "screen_laptop": 2.2, "led_blue": 3.0, "foliage": 1.0}
-ALPHA = {"glass": .16, "frosted": .8, "water_bottle": .34, "water": .22, "bag_film": .86}
+ALPHA = {"glass": .07, "frosted": .8, "water_bottle": .34, "water": .22, "bag_film": .86}
 MASK = {"perforated"}
 BLEND = {"dust"}
 

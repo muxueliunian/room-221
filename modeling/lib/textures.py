@@ -320,9 +320,9 @@ def notice():
 
 def foliage():
     w, h = 1024, 512
-    im = img(flat(h, w, (206, 216, 212)))
+    im = img(flat(h, w, (184, 204, 214)))
     d = ImageDraw.Draw(im)
-    for layer, (c, r, k) in enumerate([((168, 182, 160), 26, 420), ((112, 132, 96), 17, 1100), ((70, 92, 54), 13, 1500), ((150, 164, 96), 5, 3200)]):
+    for layer, (c, r, k) in enumerate([((128, 146, 116), 26, 420), ((74, 94, 60), 17, 1100), ((38, 54, 30), 13, 1500), ((112, 132, 62), 5, 2600)]):
         for _ in range(k):
             x = rng.uniform(0, w)
             y = h * (1 - rng.beta(1.6, 1.25)) if layer else rng.uniform(0, h)

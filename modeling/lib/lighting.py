@@ -58,7 +58,7 @@ def setup(L, mood="day"):
     m = e.new(.10)
     m.color = (.42, .48, .38, 1)
     nt.links.new(rp.outputs[0], bg.inputs["Color"])
-    bg.inputs["Strength"].default_value = 20.0 if sun else 2.6
+    bg.inputs["Strength"].default_value = 34.0 if sun else 2.6
 
     # 光门：告诉渲染器天光只从门窗进来，同样的采样数噪点少很多，不增加亮度
     d, wn = L.D["balcony_door"], L.D["windows"]
@@ -83,7 +83,7 @@ def setup(L, mood="day"):
     else:
         a, el = math.radians(SUN["azimuth"]), math.radians(SUN["elevation"])
         d = bpy.data.lights.new("Sun", "SUN")
-        d.energy, d.angle, d.color = 95, math.radians(.7), (1, .76, .50)
+        d.energy, d.angle, d.color = 82, math.radians(.7), (1, .76, .50)
         o = bpy.data.objects.new("Sun", d)
         o.rotation_euler = (math.pi / 2 - el, 0, math.pi + a)
         sc.collection.objects.link(o)
@@ -108,6 +108,7 @@ def haze(L, density=.010):
     o.data.materials.append(m)
     c = bpy.context.scene.cycles
     c.volume_bounces = 0
+    c.sample_clamp_indirect = 24            # 太阳光斑反弹到上铺和天花的光不能被削掉
     bpy.context.scene.world.cycles_visibility.scatter = False     # 只有太阳光打出光束，天光不参与，噪点少很多
     return o
 

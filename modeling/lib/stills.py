@@ -71,7 +71,7 @@ def fuzz(limit=120000):
         bpy.context.scene.collection.objects.link(q)
 
 
-def lens(path, grain=.006, vignette=.16, bloom=.10):
+def lens(path, grain=.006, vignette=.16, bloom=.045):
     """轻微的暗角、颗粒和高光溢出，像手机或小相机拍的。"""
     from PIL import Image, ImageFilter
     im = Image.open(path).convert("RGB")

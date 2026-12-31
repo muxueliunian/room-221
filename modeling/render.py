@@ -15,10 +15,11 @@ V = json.load(open(os.path.join(HERE, "views.json"), encoding="utf-8"))
 ap = argparse.ArgumentParser()
 ap.add_argument("views", nargs="*", default=[], help="、".join(V))
 ap.add_argument("--long", type=int, default=2560, help="长边像素")
-ap.add_argument("--samples", type=int, default=256)
+ap.add_argument("--samples", type=int, default=0, help="默认平时 256，阳光 1024（光束需要更多采样才干净）")
 ap.add_argument("--mood", choices=["day", "sun"], default="day", help="day 平时；sun 阳光照进来的光束")
 ap.add_argument("--haze", type=float, default=.010, help="阳光氛围里浮尘的浓度")
 ap.add_argument("--exposure", type=float, default=None)
+ap.add_argument("--crop", default="", help="只渲染一块：左,上,右,下，都是 0..1")
 ap.add_argument("--plain", action="store_true", help="不加绒毛和镜头效果")
 ap.add_argument("--work", default=os.path.join(HERE, ".work"))
 ap.add_argument("--reuse", action="store_true", help="直接用上次保存的 room.blend，不重新搭建")
@@ -36,15 +37,21 @@ if not a.plain:
     stills.fuzz()
 lighting.setup(L, a.mood)
 lighting.hide_backdrop()
+sc = lighting.cycles(a.samples or (1024 if a.mood == "sun" else 256))
 if a.mood == "sun":
     lighting.haze(L, a.haze)
-sc = lighting.cycles(a.samples)
+    sc.cycles.adaptive_threshold = .01
 sc.cycles.use_denoising = True
 lighting.look(contrast="AgX - Medium High Contrast" if a.mood == "sun" else "AgX - Medium High Contrast", exposure=a.exposure if a.exposure is not None else (1.9 if a.mood == "sun" else .6))
 os.makedirs(a.out, exist_ok=True)
 for name in a.views or V:
     v, t = V[name], time.time()
     stills.camera(v, a.long)
+    if a.crop:
+        x0, y0, x1, y1 = map(float, a.crop.split(","))
+        r = sc.render
+        r.use_border = r.use_crop_to_border = True
+        r.border_min_x, r.border_max_x, r.border_min_y, r.border_max_y = x0, x1, 1 - y1, 1 - y0
     roof = [o for o in bpy.data.objects if v.get("top") and (o.name.startswith(("Ceiling", "Light_", "Fan_", "AirCond", "Corridor", "Backdrop")))]
     slot = [(o, i) for o in bpy.data.objects if v.get("top") and o.type == "MESH" and o.name in ("Balcony_Walls", "Bathroom_Walls") for i, m in enumerate(o.data.materials) if m and m.name == "ceiling"]
     for o in roof:
