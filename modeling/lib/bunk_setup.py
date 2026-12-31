@@ -83,7 +83,7 @@ def curtains(L, q, y0, y1, ladder_y):
             P, n = corner(p, s, u)
             z = za + (zb - za) * v
             uu = u + .010 * math.sin(v * 2.4 + ph[0]) + .006 * math.sin(u * 9 + v * 3 + ph[1])
-            a = (.011 + .013 * v ** .8) * pleat(uu, 13, 1.7) + (.004 + .005 * v) * math.sin(uu * 57 + ph[2] + v)
+            a = (.009 + .008 * v ** .8) * math.sin(uu * 11 * 6.283) + (.003 + .004 * v) * math.sin(uu * 41 + ph[2] + v)
             x, y = P[0] + n[0] * a, P[1] + n[1] * a
             if x < f + .03:     # 梯子处鼓出去一点，不穿模
                 g = math.exp(-((y - ladder_y) / .27) ** 4) * min(1, max(0, (2.13 - z) / .18))

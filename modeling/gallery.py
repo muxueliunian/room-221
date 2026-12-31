@@ -36,14 +36,14 @@ def g_soft(L):
     one(lambda m: soft.pillow(m, "", at(-.22, .44, .215) @ rot("Z", -6) @ rot("X", 66), .50, .33, seed=5))
     one(lambda m: soft.blanket(m, "g_blanket", (-.40, -.28, 0), (1.35, 1.2), (.72, .62), GROUND, "plaid_blanket", 41, waves=(2.0, 1.7)))
     one(lambda m: soft.garment(m, "g_jacket", at(.42, -.24, .10) @ rot("Z", 58), GROUND, "jacket", trim="jacket_trim", fold_fn=soft.flat_throw, frames=56, p=.5))
-    one(lambda m: soft.towel_hang(m, "g_towel", at(.42, .52, 1.02) @ rot("Z", 0), .56, .82, "stripes", (.10, .76), wind=.010, bend=.8, frames=34))
+    one(lambda m: soft.towel_hang(m, "g_towel", at(.42 - .13, .52, 1.02), .82, .96, "stripes", (.06, .36, .80), gather=.683, pleats=2.6, bend=.30, th=.0085, frames=30))
     def rail(m):
         m.cyl((.10, .52, 1.05), (1.75, .52, 1.05), .012, "steel", 18)
-        for q in (.10, .76):
+        for q in (.06, .36, .80):
             soft.clip(m, at(.42 + .56 * q, .52, 1.026), "towel_blue")
         soft.hanger(m, at(1.38, .52, .975), .40, "alu")
         for s in (-1, 1):
-            soft.clip(m, at(1.38 + s * .115, .52, .868), "grey_leg")
+            soft.clip(m, at(1.38 + s * .115, .52, .883), "grey_leg")
     one(rail)
     one(lambda m: soft.shorts(m, "g_shorts", at(1.38, .52, .88)))
 
@@ -193,7 +193,7 @@ if __name__ == "__main__":
         sc.collection.objects.link(o)
         sc.camera = o
         sc.render.resolution_x, sc.render.resolution_y = a.long, int(a.long / asp)
-        sc.view_settings.view_transform = "Standard"
+        lighting.look(.4)
         out = a.out or os.path.join(a.work, "gallery")
         sc.render.filepath = os.path.join(out, name + ".png")
         bpy.ops.render.render(write_still=True)

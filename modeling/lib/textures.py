@@ -213,26 +213,6 @@ def mousepad():
     return img(c)
 
 
-def keyboard(base, k1, k2, accent_rows):
-    w, h = 768, 256
-    im = Image.new("RGB", (w, h), base)
-    d = ImageDraw.Draw(im)
-    cw, ch = w / 18.5, h / 5.4
-    for r in range(5):
-        x = cw * .25
-        c = 0
-        while x < w - cw * .8:
-            kw = cw * (1 if not (r == 4 and c in (3,)) else 5)
-            if r == 2 and c in (0, 12):
-                kw = cw * 1.7
-            col = k2 if accent_rows(r, c) else k1
-            d.rounded_rectangle([x + 2, ch * .2 + r * ch + 2, x + kw - 3, ch * .2 + (r + 1) * ch - 4], 5, fill=tuple(int(v * .82) for v in col))
-            d.rounded_rectangle([x + 5, ch * .2 + r * ch + 3, x + kw - 6, ch * .2 + (r + 1) * ch - 10], 4, fill=col)
-            x += kw
-            c += 1
-    return im
-
-
 def screen():
     w, h = 512, 320
     a = flat(h, w, (38, 42, 58)) + (np.linspace(-6, 26, w)[None, :, None] * np.array((.7, .8, 1.3)))
@@ -256,7 +236,7 @@ def night():
     im = img(np.broadcast_to(a, (h, w, 3)))
     glow = Image.new("L", (w, h), 0)
     g = ImageDraw.Draw(glow)
-    moons = [(300, 330, 78), (1010, 300, 92)]
+    moons = [(330, 226, 80), (985, 206, 92)]
     for x, yy, q in moons:
         g.ellipse([x - q * 1.5, yy - q * 1.5, x + q * 1.5, yy + q * 1.5], fill=120)
     im.paste((190, 192, 204), mask=glow.filter(ImageFilter.GaussianBlur(40)))
@@ -267,7 +247,7 @@ def night():
     for x, yy, q in moons:
         d.ellipse([x - q, yy - q, x + q, yy + q], fill=(236, 236, 232))
     x = np.arange(0, w + 8, 8)
-    for base, amp, c, s in ((.44, .09, (70, 74, 92), 1), (.57, .08, (50, 56, 78), 2), (.70, .05, (36, 44, 68), 3)):
+    for base, amp, c, s in ((.47, .085, (70, 74, 92), 1), (.59, .075, (50, 56, 78), 2), (.71, .05, (36, 44, 68), 3)):
         t = x / w * 2 * math.pi
         yy = h * (base + amp * (np.sin(t * (s + 1) + s * 2.1) * .6 + np.sin(t * (s + 3) + s) * .4))
         d.polygon([(0, h), *zip(x, yy), (w, h)], fill=c)
@@ -282,7 +262,7 @@ def night():
     for _ in range(170):
         x_, yy, q = r.uniform(0, w), r.uniform(h * .45, h * .97), r.uniform(1, 3.4)
         d.ellipse([x_ - q, yy - q, x_ + q, yy + q], fill=(188, 196, 214))
-    return im.filter(ImageFilter.GaussianBlur(.6))
+    return im.filter(ImageFilter.GaussianBlur(.5))
 
 
 def carbon():
@@ -293,25 +273,6 @@ def carbon():
     fib = np.where(s, np.sin(x * math.pi / c * 1.0) ** 2, np.sin(y * math.pi / c) ** 2)
     a = flat(n, n, (24, 25, 28)) + (fib * np.where(s, 26, 12))[..., None]
     return img(a)
-
-
-def kb_game():
-    w, h = 768, 256
-    im = Image.new("RGB", (w, h), (18, 19, 22))
-    d = ImageDraw.Draw(im)
-    cw, ch = w / 15.5, h / 5.4
-    for r in range(5):
-        x, c = cw * .25, 0
-        while x < w - cw * .8:
-            kw = cw * (5 if r == 4 and c == 3 else 1.6 if c == 0 and r in (1, 2, 3) else 1)
-            t = x / w
-            glow = (int(60 + 60 * t), int(120 + 50 * (1 - t)), 230)
-            d.rounded_rectangle([x + 1, ch * .2 + r * ch + 1, x + kw - 2, ch * .2 + (r + 1) * ch - 3], 5, fill=tuple(v // 2 for v in glow))
-            d.rounded_rectangle([x + 4, ch * .2 + r * ch + 3, x + kw - 5, ch * .2 + (r + 1) * ch - 7], 4, fill=(38, 40, 46))
-            d.rectangle([x + cw * .38, ch * .2 + r * ch + ch * .36, x + cw * .52, ch * .2 + r * ch + ch * .5], fill=glow)
-            x += kw
-            c += 1
-    return im
 
 
 def _scene(w, h, sky0, sky1, sun, hills, seed):
@@ -394,29 +355,6 @@ def cardboard():
     return img(flat(256, 256, (168, 128, 86)) + noise(256, 256, 2, 4, (1, 14))[..., None] * 6)
 
 
-def mop():
-    a = flat(128, 128, (44, 50, 86))
-    k = rng.random((128, 128)) > .82
-    a[k] = (214, 216, 226)
-    return img(a).filter(ImageFilter.GaussianBlur(.7))
-
-
-def fan_grille():
-    """透明底的圆形网罩"""
-    n = 512
-    im = Image.new("RGBA", (n * 2, n * 2), (222, 222, 216, 0))
-    d = ImageDraw.Draw(im)
-    c = n
-    for i in range(72):
-        a = i * 2 * math.pi / 72
-        b = a + .35
-        d.line([(c + math.cos(a) * 180, c + math.sin(a) * 180), (c + math.cos(b) * 990, c + math.sin(b) * 990)], fill=(222, 222, 216, 255), width=7)
-    for r in (330, 660, 985):
-        d.ellipse([c - r, c - r, c + r, c + r], outline=(222, 222, 216, 255), width=12)
-    return im.resize((n, n), Image.LANCZOS)
-
-
-# ---------- 细节贴图（法线、磨损、灰尘），反复平铺 ----------
 def normal(h, strength):
     """高度图 -> 法线贴图（可平铺）"""
     dx = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) * strength
@@ -439,10 +377,10 @@ def n_terry():
     h = np.zeros((n, n))
     y, x = np.mgrid[-4:5, -4:5]
     k = np.exp(-(x * x + y * y) / 5.0)
-    for _ in range(2600):
+    for _ in range(3400):
         a, b = rng.integers(0, n, 2)
         h[np.ix_(np.arange(a - 4, a + 5) % n, np.arange(b - 4, b + 5) % n)] = np.maximum(h[np.ix_(np.arange(a - 4, a + 5) % n, np.arange(b - 4, b + 5) % n)], k * rng.uniform(.5, 1))
-    return normal(h, 2.2)
+    return normal(h, 3.4)
 
 
 def n_knit():
@@ -486,6 +424,22 @@ def n_leather():
     return normal(np.clip((np.sqrt(d2) - np.sqrt(d1)) / 3, 0, 1), 1.0)
 
 
+def n_rib():
+    """罗纹：袖口、下摆、裤腰"""
+    n = 256
+    x = np.arange(n)
+    h = np.abs(np.sin(x * math.pi / 32))[None].repeat(n, 0) ** .6
+    return normal(h + noise(n, n, 20, 2) * .12, 2.0)
+
+
+def n_cloth():
+    """哑光尼龙/斜纹布：细斜纹 + 揉过的细褶"""
+    n = 512
+    y, x = np.mgrid[0:n, 0:n]
+    h = np.sin((x + y) * 2 * math.pi / 8) * .16 + noise(n, n, 5, 4) * 2.6 + np.abs(noise(n, n, 7, 3)) * 2.2
+    return normal(h, 1.0)
+
+
 def n_tread():
     """梯子踏板的凸起花纹"""
     n, c = 256, 64
@@ -513,17 +467,36 @@ def wear():
 
 
 def smudge():
-    """粗糙度：G 通道，擦痕和手印"""
-    n = 512
-    g = .82 + noise(n, n, 3, 5) * .22 + np.maximum(0, noise(n, n, 9, 3) - .35) * .5
-    o = np.ones((n, n))
-    return img(np.stack([o, np.clip(g, .4, 1), o], -1) * 255)
+    """粗糙度图（绿色通道）：手印、擦过的水痕、细划痕。亮=更粗糙"""
+    n = 1024
+    a = np.clip(.86 + noise(n, n, 3, 5) * .30 + noise(n, n, 14, 3) * .10, 0, 1)
+    im = Image.fromarray((a * 255).astype("uint8"))
+    d = ImageDraw.Draw(im)
+    r = np.random.default_rng(17)
+    for _ in range(260):                        # 细划痕
+        x, y, q, l = r.uniform(0, n), r.uniform(0, n), r.uniform(0, 3.14), r.exponential(60) + 8
+        v = int(r.choice([150, 178, 250, 255]))
+        c = r.uniform(-.25, .25)
+        p = [(x + l * t * math.cos(q + c * t), y + l * t * math.sin(q + c * t)) for t in np.linspace(0, 1, 8)]
+        for ox in (-n, 0, n):
+            for oy in (-n, 0, n):
+                d.line([(u + ox, w + oy) for u, w in p], fill=v, width=1)
+    g = Image.new("L", (n, n), 0)               # 指印：几枚一组的椭圆，边缘带指纹弧线
+    d = ImageDraw.Draw(g)
+    for _ in range(16):
+        cx, cy, q = r.uniform(60, n - 60), r.uniform(60, n - 60), r.uniform(-.6, .6)
+        for k in range(int(r.integers(1, 5))):
+            x, y = cx + k * 24 * math.cos(q), cy + k * 24 * math.sin(q) + abs(k - 1.5) * 6
+            for z in range(11, 2, -2):
+                d.ellipse([x - z * .8, y - z * 1.25, x + z * .8, y + z * 1.25], outline=int(r.uniform(60, 130)))
+    im = Image.composite(Image.new("L", (n, n), 140), im.filter(ImageFilter.GaussianBlur(.6)), g.filter(ImageFilter.GaussianBlur(1.0)))
+    return Image.merge("RGB", (im, im, im))
 
 
-def dusty():
+def dusty(k0=.50):
     """积灰：灰黑色絮状灰尘盖在发黄的白色上"""
     n = 512
-    k = np.clip(noise(n, n, 4, 5) * .85 + .50, .12, .92)[..., None]
+    k = np.clip(noise(n, n, 4, 5) * .85 + k0, .12, .95)[..., None]
     return img(flat(n, n, (204, 199, 186)) * (1 - k) + (np.array((106, 101, 93)) + noise(n, n, 40, 2)[..., None] * 9) * k)
 
 
@@ -575,25 +548,30 @@ def box_side():
 
 
 DETAIL = dict(n_weave=n_weave, n_terry=n_terry, n_knit=n_knit, n_powder=n_powder, n_plaster=n_plaster, n_wood=n_wood, n_wrinkle=n_wrinkle,
-              n_leather=n_leather, n_tread=n_tread, n_smooth=n_smooth, wear=wear, smudge=smudge)
+              n_leather=n_leather, n_tread=n_tread, n_rib=n_rib, n_cloth=n_cloth, n_smooth=n_smooth, wear=wear, smudge=smudge)
 
 ALL = dict(
     plaster=plaster, floor_tile=floor_tile, floor_tile_passage=lambda: floor_tile((204, 194, 183)), terrazzo=terrazzo, small_white_tile=small_white_tile,
     tile_blue=lambda: wall_tile((88, 128, 176)), tile_yellow=lambda: wall_tile((198, 160, 72)), dado_tile=dado_tile,
     laminate=lambda: laminate((207, 202, 195)), door_wood=lambda: laminate((186, 174, 164), 6), planks=planks, light_wood=light_wood,
     stripes=stripes, plaid_blanket=plaid_blanket, sheet_teal=sheet_teal, plaid_blue=plaid_blue, tent_gauze=tent_gauze, mousepad=mousepad,
-    kb_blue=lambda: keyboard((214, 220, 226), (236, 232, 222), (126, 172, 206), lambda r, c: c > 11 or c == 0),
-    kb_orange=lambda: keyboard((226, 224, 218), (232, 230, 222), (222, 104, 62), lambda r, c: (r == 4 and c in (3, 4)) or c == 0 or c > 14),
-    kb_dark=lambda: keyboard((26, 27, 30), (40, 41, 45), (40, 41, 45), lambda r, c: False),
-    screen=screen, notice=notice, foliage=foliage, perforated=perforated, granite=granite, cardboard=cardboard, mop=mop, fan_grille=fan_grille,
-    dusty=dusty, dust_film=dust_film, label_red=label_red, label_white=label_white, box_side=box_side,
-    night=night, carbon=carbon, kb_game=kb_game, screen_game=screen_game, screen_laptop=screen_laptop,
+    screen=screen, notice=notice, foliage=foliage, perforated=perforated, granite=granite, cardboard=cardboard,
+    dusty=dusty, dusty_wire=lambda: dusty(.86), dust_film=dust_film, label_red=label_red, label_white=label_white, box_side=box_side,
+    night=night, carbon=carbon, screen_game=screen_game, screen_laptop=screen_laptop,
 )
 
 
+SCANS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".textures")
+
+
 def build(out):
+    """生成全部贴图。modeling/.textures/ 里有同名的扫描贴图（fetch_textures.py 下载）就用扫描的，没有就用程序生成的。"""
     os.makedirs(out, exist_ok=True)
     for k, fn in {**ALL, **DETAIL}.items():
         im = fn()
+        scan = os.path.join(SCANS, k + ".png")
+        if os.path.exists(scan):
+            im = Image.open(scan).convert("RGB")
+            print("  用扫描贴图", k)
         im.save(f"{out}/{k}.png")
     return out

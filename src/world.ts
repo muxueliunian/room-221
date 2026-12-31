@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import type { Manifest } from './types';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import type { Detail, Manifest } from './types';
 
 const ATLASES = ['room', 'small', 'wet'] as const;
 type Atlas = (typeof ATLASES)[number];
@@ -35,6 +36,28 @@ function patchShaders(m: Manifest) {
 			${anchor}`);
   if (a === src || b === a) console.warn('three.js 着色器结构有变化，反光校正未生效');
   chunk.envmap_physical_pars_fragment = b;
+
+  // 光照贴图没有方向，法线贴图照不出来。这里按“光从上方和视线方向来”给一点明暗，布纹、木纹、压花才看得见。
+  const lm = chunk.lights_fragment_maps;
+  const c = lm.replace('irradiance += lightMapIrradiance;', `
+		#ifdef USE_NORMALMAP
+			vec3 bumpDir = normalize( ( viewMatrix * vec4( 0.25, 0.85, 0.3, 0.0 ) ).xyz + geometryViewDir * 0.7 );
+			lightMapIrradiance *= clamp( 1.0 + 0.8 * dot( normal - nonPerturbedNormal, bumpDir ), 0.45, 1.5 );
+		#endif
+		#ifdef CLOTH
+			lightMapIrradiance *= 1.0 + 0.45 * pow( 1.0 - saturate( dot( nonPerturbedNormal, geometryViewDir ) ), 3.0 );
+		#endif
+		irradiance += lightMapIrradiance;`);
+  if (c === lm) console.warn('three.js 着色器结构有变化，表面细节未生效');
+  chunk.lights_fragment_maps = c;
+
+  // 和 Blender 里出图用的 AgX“中高对比”接近
+  const tm = chunk.tonemapping_pars_fragment;
+  const e = tm.replace('color = agxDefaultContrastApprox( color );', `color = agxDefaultContrastApprox( color );
+	color = pow( max( color, vec3( 0.0 ) ), vec3( 1.16 ) );
+	color = max( mix( vec3( dot( color, vec3( 0.2126, 0.7152, 0.0722 ) ) ), color, 1.12 ), vec3( 0.0 ) );`);
+  if (e === tm) console.warn('three.js 着色器结构有变化，色调对比未生效');
+  chunk.tonemapping_pars_fragment = e;
 }
 
 export interface World {
@@ -68,7 +91,28 @@ export async function loadWorld(renderer: THREE.WebGLRenderer, progress: (v: num
     tick();
   });
 
+  // 表面细节：法线、粗糙度、磨损，都是小张平铺贴图
+  const names = new Set(Object.values(manifest.details).map((d) => d.n));
+  const detail = new Map<string, THREE.Texture>();
+  const detailJobs = [...names, 'smudge', 'wear'].map(async (n) => {
+    const t = await textures.loadAsync(url(`detail/${n}.webp`));
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.flipY = false;
+    t.anisotropy = maxAniso;
+    if (n === 'wear') t.colorSpace = THREE.SRGBColorSpace;
+    detail.set(n, t);
+  });
+  const tiled = (n: string, r: [number, number]) => {
+    const t = detail.get(n)!.clone();
+    t.repeat.set(r[0], r[1]);
+    return t;
+  };
+
   const loader = new GLTFLoader();
+  // 有些页面的安全策略不允许 WebAssembly，这时改用纯 JS 解码
+  const wasm = await Promise.resolve(MeshoptDecoder.ready).then(() => MeshoptDecoder.supported, () => false);
+  // @ts-expect-error 包里没有给这个文件写类型
+  loader.setMeshoptDecoder(wasm ? MeshoptDecoder : (await import('../node_modules/meshoptimizer/meshopt_decoder_reference.js')).MeshoptDecoder);
   loader.register((parser) => {
     // 用 <img> 解码贴图；有些页面的安全策略不允许 fetch(blob:)
     (parser as unknown as { textureLoader: THREE.Loader }).textureLoader = new THREE.TextureLoader();
@@ -79,7 +123,7 @@ export async function loadWorld(renderer: THREE.WebGLRenderer, progress: (v: num
     model = Math.min(1, e.loaded / total);
     tick();
   });
-  const [gltf] = await Promise.all([gltfJob, ...lightJobs]);
+  const [gltf] = await Promise.all([gltfJob, ...lightJobs, ...detailJobs]);
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#c9d6da');
@@ -115,6 +159,18 @@ export async function loadWorld(renderer: THREE.WebGLRenderer, progress: (v: num
       m.lightMapIntensity = Math.PI * manifest.lightScale;
     }
     m.envMapIntensity = atlas === 'wet' ? 0.45 : 1;
+    const d: Detail | undefined = manifest.details[src.name];
+    if (d && atlas !== 'none') {
+      m.normalMap = tiled(d.n, d.r);
+      m.normalScale.set(d.k, d.k);
+      m.roughnessMap = tiled('smudge', d.s);
+      if (d.flat && !m.map) m.map = tiled('wear', d.w);
+      if (d.cloth) {
+        // 布料：边缘有一圈绒毛的微光，几乎不反光
+        m.defines = { ...m.defines, CLOTH: '' };
+        m.envMapIntensity *= 0.35;
+      }
+    }
     if (m.transparent) {
       m.depthWrite = false;
       m.envMapIntensity = 0.7;

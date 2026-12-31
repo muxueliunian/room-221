@@ -215,9 +215,18 @@ def garment(m, key, M, solids, mat, quilt=False, scale=1.0, frames=60, p=None, b
     top = np.arange(len(F)) < nt
     hood = top & (((c[:, 0] / .115) ** 2 + ((c[:, 1] - .515) / .115) ** 2) < 1)
     trim = trim or mat
-    m.raw(P, F[top & ~hood], mat, True, uv)
-    m.raw(P, F[hood], trim, True, uv)
-    m.raw(P, F[~top], mat, True, np.column_stack([-uv[:, 0], uv[:, 1]]))
+    rib = c[:, 1] < low / scale + .042
+    for sx in (-1, 1):                    # 袖口：沿袖口线往里 5 厘米
+        a, b_ = np.array((sx * .555, -.36)), np.array((sx * .645, -.32))
+        nrm = np.array((-(b_ - a)[1], (b_ - a)[0]))
+        nrm = nrm / np.linalg.norm(nrm) * (1 if nrm[1] > 0 else -1)
+        rib |= ((c - a) @ nrm < .050) & (sx * c[:, 0] > .50) & (c[:, 1] < -.18)
+    flip = np.column_stack([-uv[:, 0], uv[:, 1]])
+    m.raw(P, F[top & ~hood & ~rib], mat, True, uv)
+    m.raw(P, F[hood & ~rib], trim, True, uv)
+    m.raw(P, F[top & rib], trim, True, uv)
+    m.raw(P, F[~top & ~rib], mat, True, flip)
+    m.raw(P, F[~top & rib], trim, True, flip)
     T = lambda pts, sl=slice(0, nt), up=.002: trace(pts, uv, P, F, sl, up)
     S = lambda x, y: (x * scale, y * scale)
     # 帽口包边
@@ -231,18 +240,23 @@ def garment(m, key, M, solids, mat, quilt=False, scale=1.0, frames=60, p=None, b
         m.tube([pull[0], pull[1]], .004, "zipper", 6)
     # 袖口、下摆罗纹：几道并排的缝线
     for sx in (-1, 1):
-        for k in (.0, .022):
+        for k in (.052, .058):
             a, b = np.array(S(sx * (.555 - k * .5), -.36 + k)), np.array(S(sx * (.645 - k * .5), -.32 + k))
             for sl in (slice(0, nt), slice(nt, None)):
-                seam(m, T(line(a + (b - a) * .04, a + (b - a) * .96, 10), sl, .0012), .0018, trim, 4)
+                seam(m, T(line(a + (b - a) * .04, a + (b - a) * .96, 10), sl, .0012), .0013, mat, 4)
         # 斜插袋
         for sl in (slice(0, nt),):
             seam(m, T(line(S(sx * .20, -.12), S(sx * .13, -.29), 14), sl, .003), .0030, trim, 5)
+        # 肩线、侧缝、袖中线
+        for ln in ([S(sx * .150, .372), S(sx * .295, .333)], [S(sx * .284, -.42), S(sx * .283, .10)], [S(sx * .34, .315), S(sx * .47, .19), S(sx * .565, -.02), S(sx * .625, -.27)]):
+            for sl in (slice(0, nt), slice(nt, None)):
+                q = [p_ for a_, b_ in zip(ln[:-1], ln[1:]) for p_ in line(a_, b_, 16)]
+                seam(m, T([(x * .985, y) for x, y in q], sl, .0008), .0012, trim, 4)
         # 袖窿缝
-        seam(m, T(curve([S(sx * .30, .33), S(sx * .265, .24), S(sx * .272, .15), S(sx * .30, .12)], 6)[:18], up=.001), .0014, trim, 4)
-    for y in (low + .018, low + .040):
+        seam(m, T(curve([S(sx * .30, .33), S(sx * .265, .24), S(sx * .272, .15), S(sx * .30, .12)], 6)[:18], up=.001), .0018, trim, 4)
+    for y in (low + .044 * scale, low + .050 * scale):
         for sl in (slice(0, nt), slice(nt, None)):
-            seam(m, T(line((-.255 * scale, y), (.255 * scale, y), 30), sl, .0012), .0014, trim, 4)
+            seam(m, T(line((-.255 * scale, y), (.255 * scale, y), 30), sl, .0012), .0013, mat, 4)
     if quilt:
         for ln in lines:
             for sl in (slice(0, nt), slice(nt, None)):
@@ -299,18 +313,24 @@ def shell(m, P, T, uv, nb, th, mat, hem=True, back=None):
 
 
 # ---------- 毛巾 ----------
-def towel_hang(m, key, M, w, h, mat, pins, solids=(), th=.007, frames=46, bands=True, wind=.012, seed=0, gather=1.0, bend=.12):
+def towel_hang(m, key, M, w, h, mat, pins, solids=(), th=.007, frames=46, bands=True, wind=.012, seed=0, gather=1.0, bend=.12, pleats=0.0):
     """吊挂的毛巾：上沿在 pins（0..1）处夹住。局部 x 宽、z 高，正面朝 -y。pins 之间的布会垂下来。"""
     nx = int(w / .014)
     P0, T, nb, _ = panel([(0, 0), (w, 0), (w, h), (0, h)], w / nx)
     rng = np.random.default_rng(seed)
     ph = rng.uniform(0, 6.28, 4)
     V = np.column_stack([w / 2 + (P0[:, 0] - w / 2) * gather, wind * np.sin(P0[:, 0] / w * 9 + ph[0]) * (.3 + P0[:, 1] * 0) + .004 * np.sin(P0[:, 1] * 11 + ph[1]), P0[:, 1] - h])
+    if pleats:                            # 收拢：褶的深度按多出来的布宽算，越往下越松
+        u = P0[:, 0] / w
+        k = pleats * 6.283
+        A = w * gather / k * 1.25 * math.sqrt(max(gather ** -2 - 1, 0)) * 1.15
+        V[:, 1] = A * np.sin(u * k + .5 * np.sin(P0[:, 1] * 4 + ph[2]) + ph[3]) * (1 + .15 * np.sin(u * 11))
     V = apply(M, V)
     pin = [i for i in range(len(P0)) if P0[i, 1] > h - .022 and min(abs(P0[i, 0] / w - p) for p in pins) < .035]
     P = cached(key, (np.round(V, 4).tobytes(), repr(solids), tuple(pin), frames, bend), lambda: dict(V=simulate(V, T, solids, frames, 0, (), pin, 10, bend, .35, self_d=.007, dist=.006, quality=4, damp=4)))["V"].astype(float)
     P = smooth_loop(relax(P, T, 1), nb, 2)
     shell(m, P, T, P0, nb, th, mat)
+    m.tube([tuple(p) for p in P[:nb]], th * .82, mat, 7, closed=True)       # 蓬松的厚边
     if bands:
         for y in (.035, h - .035):
             for up in (th / 2 + .0006, -th / 2 - .0006):
@@ -360,25 +380,42 @@ def plastic_bag(m, key, M, solids, mat="bag_film", w=.34, h=.36, p=1.0, print_=N
             seam(m, trace(line((-w * .26, y), (w * .26, y), 26), uv, P, F, slice(0, nt), .001), r, print_, 5)
 
 
-# ---------- 短裤 ----------
+# ---------- 裤子 ----------
 def shorts(m, key, M):
-    """裤腰夹在衣架上自然垂下。局部 x 宽、z 向下"""
-    o = [(-.20, 0), (.20, 0), (.205, -.10), (.255, -.47), (.03, -.50), (.0, -.27), (-.03, -.50), (-.255, -.47), (-.205, -.10)]
-    V, F, uv, sew, nt = two_layer([(x, y) for x, y in o[::-1]], .02, .03)
-    W = np.column_stack([V[:, 0] * .78, V[:, 2] * 1.5 + .022 * np.sin(V[:, 0] * 26), V[:, 1]])
+    """卡其裤：两条裤腿、裤腰、裤袢、门襟、斜插袋，裤腰两处夹在衣架上，布自然垂出竖褶。局部 x 宽、z 向下"""
+    o = curve([(-.205, 0), (.205, 0), (.214, -.09), (.232, -.24), (.238, -.40), (.236, -.565), (.055, -.575), (.040, -.42), (.012, -.262), (-.012, -.262), (-.040, -.42), (-.055, -.575), (-.236, -.565), (-.238, -.40), (-.232, -.24), (-.214, -.09)], 1)
+    V, F, uv, sew, nt = two_layer([tuple(p) for p in np.array(o)[::-1]], .0135, .02)
+    x, y = V[:, 0], V[:, 1]
+    fall = np.clip(-y / .12, 0, 1)
+    ph = 1.0 * np.sin(y * 9) + .5
+    fold = .026 * np.sin(x * 62 + ph) * (.35 + .65 * fall) + .010 * np.sin(x * 23 + y * 7)
+    W = np.column_stack([x * .66, fold + np.sign(V[:, 2]) * (.006 + .016 * fall), y])
     W = apply(M, W)
-    pin = [i for i in range(len(V)) if V[i, 1] > -.012 and abs(abs(V[i, 0]) - .15) < .035]
-    P = cached(key, (np.round(W, 4).tobytes(), len(pin)), lambda: dict(V=simulate(W, F, (), 40, .5, (), pin, 10, .1, .35, self_d=.007, quality=4, damp=2)))["V"].astype(float)
-    P = smooth_loop(relax(P, F, 1), edge_count(F, nt))
-    put(m, P, F, uv, nt, "khaki")
-    T = lambda pts, sl=slice(0, nt): trace(pts, uv, P, F, sl, .0015)
+    pin = [i for i in range(len(V)) if y[i] > -.014 and abs(abs(x[i]) - .175) < .022]
+    P = cached(key, (np.round(W, 4).tobytes(), len(pin), "v2"), lambda: dict(V=simulate(W, F, (), 46, .25, (), pin, 9, .05, .32, self_d=.006, dist=.006, quality=5, damp=2.5)))["V"].astype(float)
+    nb = edge_count(F, nt)
+    P = smooth_loop(relax(P, F, 3, .5), nb, 3)
+    c = uv[F].mean(1)
+    top, band = np.arange(len(F)) < nt, c[:, 1] > -.034
+    flip = np.column_stack([-uv[:, 0], uv[:, 1]])
+    for k, u in ((top, uv), (~top, flip)):
+        m.raw(P, F[k], "khaki", True, u)
+    T = lambda pts, sl=slice(0, nt), up=.0015: trace(pts, uv, P, F, sl, up)
     for sl in (slice(0, nt), slice(nt, None)):
-        for y in (-.035,):
-            seam(m, T(line((-.195, y), (.195, y), 30), sl), .0015, "khaki", 4)
+        seam(m, T(line((-.200, -.036), (.200, -.036), 44), sl), .0017, "khaki", 5)       # 裤腰上下两道
+        seam(m, T(line((-.200, -.005), (.200, -.005), 44), sl), .0014, "khaki", 5)
+        for q in (-.155, -.07, .07, .155):                                              # 裤袢
+            seam(m, T(line((q, -.002), (q, -.043), 6), sl, .0036), .0042, "khaki", 6)
         for s in (-1, 1):
-            seam(m, T(line((s * .035, -.475), (s * .245, -.446), 16), sl), .0014, "khaki", 4)
-            seam(m, T(line((s * .17, -.05), (s * .20, -.20), 12), sl), .0022, "khaki", 4)
-        seam(m, T(line((0, -.04), (0, -.26), 14), sl), .0018, "khaki", 4)
+            for dy in (0, .006):                                                        # 裤脚双明线
+                seam(m, T(line((s * .058, -.548 + dy), (s * .232, -.540 + dy), 26), sl), .0010, "khaki", 4)
+            seam(m, T(line((s * .125, -.040), (s * .208, -.165), 18), sl), .0019, "khaki", 5)    # 斜插袋
+            seam(m, T(line((s * .137, -.060), (s * .145, -.555), 60), sl, .0008), .0009, "khaki", 4)  # 裤中缝
+        seam(m, T(line((0, -.036), (0, -.255), 26), sl), .0017, "khaki", 5)
+    seam(m, T(line((.018, -.036), (.018, -.150), 14)), .0011, "khaki", 4)                # 门襟明线
+    b = T([(.004, -.018)], up=.004)
+    if len(b):
+        m.lathe([(0, -.0018), (.0070, -.0018), (.0078, 0), (.0070, .0018), (0, .0018)], "brown", 16, tuple(b[0]))
 
 
 # ---------- 窗帘 ----------
@@ -433,7 +470,8 @@ def mattress(m, x0, x1, y0, y1, z, th, mat, seed=0, amp=1.0):
         k = .012 * e                                                  # 鼓出去一点
         return cx + X + math.copysign(k, a) * (1 - rx), cy + Y, z + th * e + amp * s * e
 
-    m.sheet(fn, 40, 74, mat, .003, (w, d))
+    P = np.array([[fn(i / 40, j / 74) for i in range(41)] for j in range(75)], float)
+    m.sheet_grid(P, mat, .003, (w, d), grid=([g(i / 40) for i in range(41)], [g(j / 74) for j in range(75)]))
     m.box((cx - w / 2 + .02, cy - d / 2 + .02, z - .001), (cx + w / 2 - .02, cy + d / 2 - .02, z + .004), mat, 0)
 
 

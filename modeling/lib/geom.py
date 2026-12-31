@@ -218,8 +218,8 @@ class Mesh:
         """fn(u,v)->点，u/v ∈[0,1]；做成有厚度的布。size 是展开后的米数，用于贴图。"""
         return self.sheet_grid(np.array([[fn(i / nu, j / nv) for i in range(nu + 1)] for j in range(nv + 1)], float), mat, th, size, back)
 
-    def sheet_grid(self, P, mat, th=0.006, size=(1, 1), back=None):
-        """P: (行, 列, 3) 的点阵。"""
+    def sheet_grid(self, P, mat, th=0.006, size=(1, 1), back=None, grid=None):
+        """P: (行, 列, 3) 的点阵。grid=(us, vs)：非均匀取样时各列、各行真正的贴图位置（0..1）。"""
         nv, nu = P.shape[0] - 1, P.shape[1] - 1
         du = np.gradient(P, axis=1)
         dv = np.gradient(P, axis=0)
@@ -229,11 +229,12 @@ class Mesh:
         A = (P + N * th / 2).reshape(-1, 3).tolist()
         Bk = (P - N * th / 2).reshape(-1, 3).tolist()
         f, uv = [], []
+        us, vs = grid or ([i / nu for i in range(nu + 1)], [j / nv for j in range(nv + 1)])
         for j in range(nv):
             for i in range(nu):
                 a = j * w + i
                 f.append((a, a + 1, a + w + 1, a + w))
-                uv.append([((i + di) / nu * size[0], (j + dj) / nv * size[1]) for di, dj in ((0, 0), (1, 0), (1, 1), (0, 1))])
+                uv.append([(us[i + di] * size[0], vs[j + dj] * size[1]) for di, dj in ((0, 0), (1, 0), (1, 1), (0, 1))])
         du_, dv_ = np.linalg.norm(np.diff(P, axis=1), axis=2).sum(1).mean(), np.linalg.norm(np.diff(P, axis=0), axis=2).sum(0).mean()
         lm = [[(c[0] / size[0] * du_, c[1] / size[1] * dv_) for c in q] for q in uv]
         self.add(A, f, mat, True, uv, lm)

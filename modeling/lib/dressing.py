@@ -84,7 +84,7 @@ def right_row(L):
 
     bed = [("box", (f + .02, L.b1, top - .3), (w, L.b0, top + .002))]
     m = Mesh("Blanket", props=dict(kind="blanket", label="毯子"))
-    soft.blanket(m, "plaid_blanket", (f + .44, L.b0 - .98, top), (1.45, 1.35), (.84, .80), bed, "plaid_blanket", 41, waves=(2.0, 1.7))
+    soft.blanket(m, "plaid_blanket", (f + .48, L.b0 - .98, top), (1.45, 1.35), (.78, .80), bed, "plaid_blanket", 41, waves=(2.0, 1.7))
     m.done()
 
     # 床上小桌、笔记本、鼠标
@@ -107,25 +107,26 @@ def right_row(L):
 
     # 床尾的黑色羽绒服，搭到地上（照片 1、9）
     m = Mesh("Black_Jacket")
-    edge = bed + [("box", (f - .8, L.b2, -.3), (w, L.b0, 0)), ("box", (f, L.b1 - .3, 0), (f + .062, L.b1 + .062, 1.6)), ("box", (f - .005, L.b1, lt - .08), (f + .05, L.b0, lt + .012))]
-    soft.garment(m, "bed_jacket", at(f + .12, L.b1 + .42, top + .22) @ rot("Z", 98) @ rot("Y", 10), edge, "jacket", scale=1.28, fold_fn=soft.flat_throw, frames=64, p=.5, trim="jacket_trim")
+    edge = [("box", (f - .010, L.b1, top - .3), (w, L.b0, top + .016)),
+            ("box", (f - .8, L.b2, -.3), (w, L.b0, 0)), ("box", (f, L.b1 - .3, 0), (f + .062, L.b1 + .062, 1.6)), ("box", (f - .005, L.b1, lt - .08), (f + .05, L.b0, lt + .012))]
+    soft.garment(m, "bed_jacket", at(f + .12, L.b1 + .32, top + .23) @ rot("Z", 98) @ rot("Y", 10), edge, "jacket", scale=1.28, fold_fn=soft.flat_throw, frames=64, p=.5, trim="jacket_trim")
     m.done()
 
     # 条纹浴巾、短裤、口罩：都夹在上铺边梁下
     z = b["upper_rail_bottom"]
     m = Mesh("Towel_Striped", (f + .02, L.b1 + .82, z), dict(kind="towel", label="毛巾"))
-    ys = L.b1 + 1.00
-    soft.towel_hang(m, "towel_stripes", at(f - .012, ys, z - .035) @ rot("Z", -90), .62, .93, "stripes", (.10, .76), wind=.010, bend=.8, frames=34)
-    for q in (.10, .76):
-        soft.clip(m, at(f - .012, ys - .62 * q, z - .030) @ rot("Z", 90), "towel_blue" if q < .5 else "white")
-    soft.hanger(m, at(f - .008, ys - .62 * .43, z - .085) @ rot("Z", 90), .42, "alu")
+    ys, tw, pins = L.b1 + 1.04, .52, (.06, .52, .94)
+    soft.towel_hang(m, "towel_stripes", at(f + .004, ys, z - .060) @ rot("Z", -90) @ at(-(.70 - tw) / 2, 0, 0), .70, .74, "stripes", pins, gather=tw / .70, pleats=2.0, bend=.45, th=.0085, frames=34)
+    for i, q in enumerate(pins):
+        soft.clip(m, at(f + .004, ys - tw * q, z - .055) @ rot("Z", 90), ("towel_blue", "white", "white")[i])
+    soft.hanger(m, at(f + .062, ys - tw * .5, z - .055) @ rot("Z", 90), .36, "alu")
     m.done()
     m = Mesh("Shorts_Khaki")
     x = f + .22
     soft.shorts(m, "shorts_khaki", at(x, L.b1 + .30, z - .15) @ rot("Z", 8))
     soft.hanger(m, at(x, L.b1 + .30, z - .055) @ rot("Z", 8), .40, "alu")
     for s in (-1, 1):
-        soft.clip(m, at(x + s * .115, L.b1 + .30 + s * .016, z - .162) @ rot("Z", 8), "grey_leg")
+        soft.clip(m, at(x + s * .115, L.b1 + .30 + s * .016, z - .147) @ rot("Z", 8), "grey_leg")
     m.done()
     m = Mesh("Mask")
     mx, my = f + .52, L.b1 + .34

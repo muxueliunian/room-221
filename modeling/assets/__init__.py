@@ -22,7 +22,7 @@ STUDIO = {
     "windbreaker": _one(lambda m: soft.garment(m, "t_wind", at(-.30, 0, .25) @ rot("Z", 95) @ rot("X", 6), BED + [("box", (-2, -2, -.9), (2, 2, -.55))], "jacket", trim="jacket_trim", fold_fn=soft.flat_throw, frames=60, scale=1.2)),
     "hoodie": _one(lambda m: soft.garment(m, "t_hoodie", at(-.05, 0, .16) @ rot("Z", 20) @ rot("Y", 8), BED, "hoodie", fold_fn=soft.crumple_b, frames=60)),
     "blanket": _one(lambda m: soft.blanket(m, "t_blanket", (0, 0, 0), (1.45, 1.35), (.95, .88), BED, "plaid_blanket", 41)),
-    "towel": _one(lambda m: soft.towel_hang(m, "t_towel", at(0, 0, 1), .62, .95, "stripes", (.12, .72))),
+    "towel": _one(lambda m: soft.towel_hang(m, "t_towel", at(0, 0, 1), .82, .96, "stripes", (.06, .36, .80), gather=.683, pleats=2.6, bend=.30, th=.0085, frames=30)),
     "bag": _one(lambda m: soft.plastic_bag(m, "t_bag", at(0, 0, 0), [("box", (-1, -1, -.2), (1, 1, 0))], print_="red")),
     "shorts": _one(lambda m: soft.shorts(m, "t_shorts", at(0, 0, 1))),
     "curtain": _one(lambda m: soft.curtain(m, "t_curtain", (0, 2.68), 0, .75, .47, .35)),

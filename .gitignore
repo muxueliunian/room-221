@@ -16,3 +16,7 @@ Thumbs.db
 # 素材单独预览产生的缓存
 modeling/cache/t_*.npz
 modeling/cache/g_*.npz
+
+# 自己下载的扫描贴图、自己渲染的图
+modeling/.textures/
+/renders/

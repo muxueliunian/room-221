@@ -15,8 +15,8 @@ cover.classList.add('loading');
 
 async function start() {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  renderer.toneMapping = THREE.NeutralToneMapping;
-  renderer.toneMappingExposure = 1.12;
+  renderer.toneMapping = THREE.AgXToneMapping;
+  renderer.toneMappingExposure = 1.5;
   let ratio = Math.min(devicePixelRatio, 2);
   renderer.setPixelRatio(ratio);
 

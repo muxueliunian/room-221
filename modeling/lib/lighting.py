@@ -1,59 +1,143 @@
-"""烘焙和预览共用的灯光：日光灯开着 + 阳台方向的天光。"""
+"""灯光、设备选择和两种氛围。
+平时（day）：日光灯开着，阳台门和窗进天光，没有任何补光。
+阳光（sun）：下午的太阳从阳台门斜照进来，关灯，空气里有薄薄的浮尘。照片里没有这种光，是另做的氛围。"""
+import math
+import os
 import bpy
 
+SUN = dict(azimuth=-5, elevation=20)      # 度。方位角 0 为正对阳台门，负数为从左侧照进来
 
-def setup(L, day=1.0, tubes=1.0):
+
+def pick_device():
+    """OptiX > CUDA > HIP > oneAPI > Metal > CPU。环境变量 ROOM221_DEVICE=CPU 可以强制用处理器。"""
+    want = os.environ.get("ROOM221_DEVICE", "").upper()
+    if want != "CPU":
+        prefs = bpy.context.preferences.addons["cycles"].preferences
+        for kind in ([want] if want else ["OPTIX", "CUDA", "HIP", "ONEAPI", "METAL"]):
+            try:
+                prefs.compute_device_type = kind
+                prefs.refresh_devices()
+            except (TypeError, ValueError, AttributeError):
+                continue
+            hit = [d for d in prefs.devices if d.type == kind]
+            if hit:
+                for d in prefs.devices:
+                    d.use = d.type == kind
+                print(f"渲染设备：{kind}，{'、'.join(d.name for d in hit)}", flush=True)
+                return "GPU"
+    print("渲染设备：CPU（没有找到可用的显卡，或已指定 CPU）", flush=True)
+    return "CPU"
+
+
+def _area(name, loc, size, energy, rot=(0, 0, 0), color=(1, 1, 1)):
+    d = bpy.data.lights.new(name, "AREA")
+    d.shape, d.size, d.size_y = "RECTANGLE", size[0], size[1]
+    d.energy, d.color = energy, color
+    o = bpy.data.objects.new(name, d)
+    o.location, o.rotation_euler = loc, rot
+    bpy.context.scene.collection.objects.link(o)
+    o.visible_camera = False
+    return o
+
+
+def setup(L, mood="day"):
     sc = bpy.context.scene
+    sun = mood == "sun"
     w = bpy.data.worlds.new("Sky")
     sc.world = w
     w.use_nodes = True
-    bg = next(n for n in w.node_tree.nodes if n.type == "BACKGROUND")
-    bg.inputs["Color"].default_value = (.95, .975, 1.0, 1)
-    bg.inputs["Strength"].default_value = 2.4 * day
+    nt = w.node_tree
+    bg = next(n for n in nt.nodes if n.type == "BACKGROUND")
+    # 天空：上亮下暗，下半截是树和地面反上来的一点绿灰色
+    tc, sep, rp = (nt.nodes.new("ShaderNode" + k) for k in ("TexCoord", "SeparateXYZ", "ValToRGB"))
+    nt.links.new(tc.outputs["Generated"], sep.inputs[0])
+    nt.links.new(sep.outputs["Z"], rp.inputs[0])
+    e = rp.color_ramp.elements
+    e[0].position, e[0].color = .0, (.16, .19, .13, 1)
+    e[1].position, e[1].color = .45, (.80, .90, 1.0, 1)
+    m = e.new(.10)
+    m.color = (.42, .48, .38, 1)
+    nt.links.new(rp.outputs[0], bg.inputs["Color"])
+    bg.inputs["Strength"].default_value = 20.0 if sun else 2.6
 
-    def area(name, loc, size, energy, rot=(0, 0, 0), color=(1, 1, 1)):
-        d = bpy.data.lights.new(name, "AREA")
-        d.shape, d.size, d.size_y = "RECTANGLE", size[0], size[1]
-        d.energy, d.color = energy, color
-        o = bpy.data.objects.new(name, d)
-        o.location, o.rotation_euler = loc, rot
+    # 光门：告诉渲染器天光只从门窗进来，同样的采样数噪点少很多，不增加亮度
+    d, wn = L.D["balcony_door"], L.D["windows"]
+    for i, (x0, x1, z0, z1) in enumerate([(d["x0"], d["x1"], 0, d["transom_top"])] + [(wn[q]["x0"], wn[q]["x1"], *wn[r]) for q in ("left", "right") for r in ("lower", "upper")]):
+        o = _area(f"Portal_{i}", ((x0 + x1) / 2, L.W + .03, (z0 + z1) / 2), (x1 - x0, z1 - z0), 1, (-math.pi / 2, 0, 0))
+        o.data.cycles.is_portal = True
+
+    x, H, n = L.D["room"]["aisle_center_x"], L.H, L.D["lights"]["tube_length"]
+    k = 0.0 if sun else 1.0
+    tube = bpy.data.materials.get("tube_light")
+    if tube:
+        b = next(q for q in tube.node_tree.nodes if q.type == "BSDF_PRINCIPLED")
+        b.inputs["Emission Strength"].default_value = 14 * k
+        b.inputs["Emission Color"].default_value = (1, .97, .90, 1)
+    if k:
+        # 灯管：细长的光源，不补别的光
+        for i, y in enumerate(L.D["lights"]["tube_y"]):
+            _area(f"L_tube_{i}", (x, y, H - .075), (n, .026), 38, color=(1, .965, .90))
+            _area(f"L_tube_up_{i}", (x, y, H - .066), (n, .026), 5, (math.pi, 0, 0), (1, .965, .90))
+        _area("L_passage", ((L.pw + L.pc) / 2, L.py0 + 1.1, L.ph - .07), (.22, .22), 15, color=(1, .97, .92))
+        _area("L_bath", ((L.bx0 + L.bx1) / 2 + .05, (L.py0 + L.py1) / 2, L.ph - .02), (.24, .24), 24, color=(1, .98, .94))
+    else:
+        a, el = math.radians(SUN["azimuth"]), math.radians(SUN["elevation"])
+        d = bpy.data.lights.new("Sun", "SUN")
+        d.energy, d.angle, d.color = 95, math.radians(.7), (1, .76, .50)
+        o = bpy.data.objects.new("Sun", d)
+        o.rotation_euler = (math.pi / 2 - el, 0, math.pi + a)
         sc.collection.objects.link(o)
-        o.visible_camera = False
-        return o
 
-    H = L.H
-    x = L.D["room"]["aisle_center_x"]
-    n = L.D["lights"]["tube_length"]
-    for i, y in enumerate(L.D["lights"]["tube_y"]):
-        area(f"L_tube_{i}", (x, y, H - .075), (n, .05), 34 * tubes, color=(1, .975, .93))
-        area(f"L_tube_up_{i}", (x, y, H - .066), (n, .05), 3 * tubes, (3.14159, 0, 0), (1, .975, .93))
-    area("L_passage", ((L.pw + L.pc) / 2, L.py0 + 1.1, L.ph - .06), (.24, .24), 18 * tubes, color=(1, .992, .98))
-    area("L_bath", ((L.bx0 + L.bx1) / 2 + .05, (L.py0 + L.py1) / 2, L.ph - .02), (.3, .3), 32 * tubes, color=(1, .985, .96))
 
-    # 床帘里很暗，补一点偏蓝的柔光（相当于屏幕光在帘子里来回反射）
-    area("L_bunk", ((L.fe + L.x1) / 2, L.b0 - 1.0, L.D["bunk_setup"]["canopy_top"] - .06), (.6, 1.5), 3.2, color=(.72, .82, 1))
-
-    # 下铺：手机照片里暗部被提亮过，这里补一点天花板反射光
-    for s, x in (("l", (L.x0 + L.fw) / 2), ("r", (L.fe + L.x1) / 2)):
-        area(f"L_low_{s}", (x, L.b0 - 1.0, L.D["bed"]["upper_rail_bottom"] - .04), (.7, 1.7), 4.5, color=(1, .97, .93))
-        area(f"L_desk_{s}", (x, L.b1 - 1.0, L.D["bed"]["upper_rail_bottom"] - .04), (.7, 1.7), 3.0, color=(1, .97, .93))
+def haze(L, density=.010):
+    """主房间里的薄雾，让光束看得见。只在阳光氛围的静态图里用。"""
+    bpy.ops.mesh.primitive_cube_add(size=1)
+    o = bpy.context.object
+    o.name = "Haze"
+    lo, hi = (L.x0 + .01, L.y0 + .01, .005), (L.x1 - .01, L.bal + .02, L.H - .01)
+    o.location = [(p + q) / 2 for p, q in zip(lo, hi)]
+    o.scale = [q - p for p, q in zip(lo, hi)]
+    m = bpy.data.materials.new("haze")
+    m.use_nodes = True
+    nt = m.node_tree
+    nt.nodes.clear()
+    out, vs = nt.nodes.new("ShaderNodeOutputMaterial"), nt.nodes.new("ShaderNodeVolumeScatter")
+    vs.inputs["Density"].default_value, vs.inputs["Anisotropy"].default_value = density, .55
+    vs.inputs["Color"].default_value = (1, .97, .92, 1)
+    nt.links.new(vs.outputs[0], out.inputs["Volume"])
+    o.data.materials.append(m)
+    c = bpy.context.scene.cycles
+    c.volume_bounces = 0
+    bpy.context.scene.world.cycles_visibility.scatter = False     # 只有太阳光打出光束，天光不参与，噪点少很多
+    return o
 
 
 def hide_backdrop():
     """背景板只给眼睛看，不参与照明，否则会把阳台染绿。"""
     for o in bpy.data.objects:
         if o.name == "Backdrop_Trees":
-            o.visible_diffuse = o.visible_glossy = o.visible_shadow = False
+            o.visible_diffuse = o.visible_glossy = o.visible_shadow = o.visible_volume_scatter = False
+
+
+def look(exposure=0.0, contrast="AgX - Medium High Contrast"):
+    """AgX 色调：亮部慢慢发白，不会一块死白，颜色也不那么艳。"""
+    v = bpy.context.scene.view_settings
+    v.view_transform = "AgX"
+    try:
+        v.look = contrast
+    except TypeError:
+        pass
+    v.exposure = exposure
 
 
 def cycles(samples):
     sc = bpy.context.scene
     sc.render.engine = "CYCLES"
     c = sc.cycles
-    c.device, c.samples = "CPU", samples
+    c.device, c.samples = pick_device(), samples
     c.use_adaptive_sampling = True
     c.adaptive_threshold = .02
-    c.max_bounces, c.diffuse_bounces, c.glossy_bounces, c.transparent_max_bounces, c.transmission_bounces = 6, 5, 2, 12, 2
+    c.max_bounces, c.diffuse_bounces, c.glossy_bounces, c.transparent_max_bounces, c.transmission_bounces = 7, 6, 3, 14, 2
     c.caustics_reflective = c.caustics_refractive = False
-    c.sample_clamp_indirect = 3
+    c.sample_clamp_indirect = 4
     return sc

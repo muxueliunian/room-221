@@ -48,6 +48,8 @@ def fan(i, x, y, H, tilt, yaw):
             a = k * 2 * math.pi / 14
             with h.under(rot("Z", math.degrees(a))):
                 h.box((.050, -.002, .055), (.0605, .002, .076), "gasket", .0006)
+        # 电机罩肩部积的一层灰
+        h.lathe([(.0645, -.006), (.0668, .016), (.0628, .051), (.0508, .0752), (.030, .0870)], "dust", 32)
         # 网罩：前后各一圈放射钢丝，钢丝先直后弯
         zf, zr, zm = -.118, -.030, -.074
         def wire(k, n, front):
@@ -61,12 +63,12 @@ def fan(i, x, y, H, tilt, yaw):
                 z = z0 + (z1 - z0) * (max(0, t - .45) / .55) ** 2.4
                 b_ = a + tw * t * (1 - t) * 2.2
                 pts.append((r * math.cos(b_), r * math.sin(b_), z))
-            h.tube(pts, .00115, "fan_dusty", 4, caps=False)
+            h.tube(pts, .00125, "fan_wire", 4, caps=False)
         for k in range(84):
             wire(k, 84, True)
         for k in range(60):
             wire(k, 60, False)
-        ring = lambda r, z, w, mt="fan_dusty", n=56: h.tube([(r * math.cos(k * 2 * math.pi / n), r * math.sin(k * 2 * math.pi / n), z) for k in range(n)], w, mt, 6, closed=True)
+        ring = lambda r, z, w, mt="fan_wire", n=56: h.tube([(r * math.cos(k * 2 * math.pi / n), r * math.sin(k * 2 * math.pi / n), z) for k in range(n)], w, mt, 6, closed=True)
         ring(R, zm, .0042)
         ring(R - .003, zm - .006, .0022)
         ring(.120, zf + .0012, .0018)

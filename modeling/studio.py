@@ -72,7 +72,7 @@ for name in a.names:
     sc.collection.objects.link(o)
     sc.camera = o
     sc.render.resolution_x, sc.render.resolution_y = W, H
-    sc.view_settings.view_transform = "Standard"
+    lighting.look(.4)
     sc.render.filepath = a.out or os.path.join(a.work, "studio", f"{name}.png")
     bpy.ops.render.render(write_still=True)
     print(f"STUDIO {name}: {len(geom.OBJECTS) - 1} objects, {tris} tris, {time.time() - t:.0f}s", flush=True)

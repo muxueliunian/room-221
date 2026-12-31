@@ -1,4 +1,6 @@
 """材质表。tex 的尺寸单位是米（宽, 高, 偏移x, 偏移y）。"""
+import json
+import os
 import bpy
 
 S = lambda *c: tuple((v / 255 / 12.92) if v / 255 <= .04045 else ((v / 255 + .055) / 1.055) ** 2.4 for v in c)
@@ -26,7 +28,6 @@ def table(D):
         white_frame=((232, 234, 235), .4, 0, None, None),
         cream_frame=((214, 204, 184), .4, .1, None, None),
         steel=((70, 77, 84), .42, .25, None, None),
-        steel_plate=((92, 98, 104), .5, .3, None, None),
         chrome=((196, 198, 200), .22, .9, None, None),
         alu=((186, 188, 190), .35, .6, None, None),
         grey_leg=((150, 148, 146), .5, .2, None, None),
@@ -36,7 +37,6 @@ def table(D):
         canopy=((34, 36, 44), .95, 0, None, None),
         night=((255, 255, 255), .9, 0, "night", (1.63, 1.0)),
         carbon=((255, 255, 255), .35, .1, "carbon", (.16, .16)),
-        kb_game=((255, 255, 255), .5, 0, "kb_game", (1, 1)),
         screen_game=((255, 255, 255), .3, 0, "screen_game", (1, 1)),
         screen_laptop=((255, 255, 255), .3, 0, "screen_laptop", (1, 1)),
         led_blue=((96, 170, 255), .5, 0, None, None),
@@ -58,8 +58,9 @@ def table(D):
         rubber=((34, 35, 37), .85, 0, None, None),
         mat_pile=((54, 56, 60), 1, 0, None, None),
         gasket=((30, 31, 33), .8, 0, None, None),
-        jacket=((27, 28, 32), .72, 0, None, None),
-        jacket_trim=((44, 46, 50), .5, .2, None, None),
+        jacket=((47, 48, 54), .97, 0, None, None),
+        jacket_trim=((56, 57, 63), 1, 0, None, None),
+        pack=((42, 43, 48), .85, 0, None, None),
         zipper=((70, 72, 76), .35, .7, None, None),
         hoodie=((132, 122, 94), .96, 0, None, None),
         sweater=((116, 44, 52), .96, 0, None, None),
@@ -75,6 +76,7 @@ def table(D):
         lace=((236, 234, 228), .9, 0, None, None),
         eva=((222, 212, 188), .75, 0, None, None),
         fan_dusty=((255, 255, 255), .8, 0, "dusty", (.35, .35)),
+        fan_wire=((255, 255, 255), .9, 0, "dusty_wire", (.35, .35)),
         fan_hub=((214, 204, 176), .55, 0, None, None),
         dust=((255, 255, 255), 1, 0, "dust_film", (.4, .4)),
         ceramic=((240, 240, 238), .12, 0, None, None),
@@ -88,7 +90,6 @@ def table(D):
         tape=((196, 158, 104), .25, 0, None, None),
         water=((226, 236, 240), .05, 0, None, None),
         black=((26, 27, 29), .5, 0, None, None),
-        black_cloth=((30, 31, 35), .95, 0, None, None),
         dark_grey=((66, 68, 72), .7, 0, None, None),
         grey_cloth=((92, 94, 98), .95, 0, None, None),
         suitcase=((70, 74, 80), .45, .1, None, None),
@@ -96,12 +97,10 @@ def table(D):
         white=((236, 236, 234), .45, 0, None, None),
         offwhite=((226, 222, 210), .6, 0, None, None),
         paper=((240, 240, 236), .9, 0, None, None),
-        shoe_grey=((172, 168, 160), .9, 0, None, None),
-        chair_blue=((120, 172, 214), .42, 0, None, None),
-        curtain=((84, 122, 156), .95, 0, None, None),
+        chair_blue=((134, 170, 226), .42, 0, None, None),
+        curtain=((100, 118, 142), .95, 0, None, None),
         pink=((222, 118, 146), .9, 0, None, None),
-        cream_cloth=((228, 216, 186), .95, 0, None, None),
-        khaki=((134, 124, 96), .95, 0, None, None),
+        khaki=((122, 116, 94), .95, 0, None, None),
         red=((196, 44, 42), .4, 0, None, None),
         green=((130, 200, 62), .4, 0, None, None),
         bucket_blue=((36, 84, 178), .4, 0, None, None),
@@ -112,7 +111,6 @@ def table(D):
         brown=((110, 78, 52), .8, 0, None, None),
         bristle=((196, 176, 136), .95, 0, None, None),
         book_red=((184, 52, 52), .6, 0, None, None),
-        maroon=((120, 44, 52), .95, 0, None, None),
         book_blue=((90, 130, 186), .6, 0, None, None),
         book_yellow=((222, 190, 104), .6, 0, None, None),
         laminate=((255, 255, 255), .5, 0, "laminate", (1, 1)),
@@ -125,15 +123,10 @@ def table(D):
         plaid_blue=((255, 255, 255), .95, 0, "plaid_blue", (.7, .7)),
         tent_gauze=((255, 255, 255), .95, 0, "tent_gauze", (1.9, .9)),
         mousepad=((255, 255, 255), .9, 0, "mousepad", (.6, .6)),
-        kb_blue=((255, 255, 255), .55, 0, "kb_blue", (1, 1)),
-        kb_orange=((255, 255, 255), .55, 0, "kb_orange", (1, 1)),
-        kb_dark=((255, 255, 255), .55, 0, "kb_dark", (1, 1)),
         notice=((255, 255, 255), .9, 0, "notice", (1, 1)),
         granite=((255, 255, 255), .6, 0, "granite", (.25, .25)),
         cardboard=((255, 255, 255), .9, 0, "cardboard", (.5, .5)),
-        mop=((255, 255, 255), 1, 0, "mop", (.12, .12)),
         perforated=((255, 255, 255), .5, .3, "perforated", (.1, .1)),
-        fan_grille=((255, 255, 255), .5, .2, "fan_grille", (1, 1)),
         screen=((255, 255, 255), .3, 0, "screen", (1, 1)),
         foliage=((255, 255, 255), 1, 0, "foliage", (1, 1)),
         tube_light=((255, 255, 255), .5, 0, None, None),
@@ -148,12 +141,14 @@ def table(D):
 DETAIL = {}
 for names, d in {
     "wall ceiling": ("n_plaster", .9, .5),
-    "steel steel_plate weld grey_leg white_frame cream_frame dark_grey": ("n_powder", .10, .5),
+    "steel weld grey_leg white_frame cream_frame dark_grey": ("n_powder", .035, .22),
     "steel_tread": ("n_tread", .06, 1.0),
-    "curtain canopy night navy grey_cloth duvet plaid_blue sheet_teal pillow_cream cushion_pink cream_cloth khaki": ("n_weave", .035, .7),
-    "stripes towel_blue fluff mat_pile": ("n_terry", .05, 1.2),
+    "curtain canopy night navy grey_cloth duvet plaid_blue sheet_teal pillow_cream cushion_pink": ("n_weave", .035, .7),
+    "stripes towel_blue fluff mat_pile": ("n_terry", .045, 1.9),
+    "khaki": ("n_cloth", .14, .8),
     "plaid_blanket hoodie sweater shoe_knit": ("n_knit", .035, .9),
-    "jacket": ("n_wrinkle", .22, .55),
+    "jacket pack": ("n_cloth", .16, .8),
+    "jacket_trim": ("n_rib", .04, .9),
     "bag_film": ("n_wrinkle", .12, .9),
     "tent_gauze": ("n_weave", .012, .5),
     "laminate door_wood light_wood planks": ("n_wood", .5, .5),
@@ -163,12 +158,21 @@ for names, d in {
 }.items():
     for n in names.split():
         DETAIL[n] = d
-PLAIN = {"tube_light", "foliage", "screen", "screen_game", "screen_laptop", "led_blue", "glass", "frosted", "dark_glass", "water_bottle", "water", "dust", "chrome", "gasket", "mirror", "lid_glass", "ceramic"}
+_f = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".textures", "scale.json")
+SCAN = json.load(open(_f)) if os.path.exists(_f) else {}       # 扫描贴图平铺一遍的米数
+for n, (t_, s_, k_) in list(DETAIL.items()):
+    if t_ in SCAN:
+        DETAIL[n] = (t_, SCAN[t_], k_)
+PLAIN = {"tube_light", "foliage", "screen", "screen_game", "screen_laptop", "led_blue", "glass", "frosted", "dark_glass", "water_bottle", "water", "dust", "gasket", "mirror", "lid_glass"}
 
-EMIT = {"tube_light": 14.0, "screen": 1.6, "screen_game": 2.6, "screen_laptop": 2.2, "led_blue": 3.0, "kb_game": .5, "foliage": 1.0}
+EMIT = {"tube_light": 14.0, "screen": 1.6, "screen_game": 2.6, "screen_laptop": 2.2, "led_blue": 3.0, "foliage": 1.0}
 ALPHA = {"glass": .16, "frosted": .8, "water_bottle": .34, "water": .22, "bag_film": .86}
 MASK = {"perforated"}
 BLEND = {"dust"}
+
+
+# 布料：几乎没有镜面高光，边缘有一层绒光
+CLOTH = set("jacket jacket_trim pack khaki hoodie sweater duvet stripes towel_blue plaid_blanket plaid_blue sheet_teal curtain canopy night navy grey_cloth pillow_cream cushion_pink tent_gauze fluff mat_pile".split())
 
 
 def build(D, tex_dir):
@@ -184,6 +188,17 @@ def build(D, tex_dir):
         b.inputs["Base Color"].default_value = col
         b.inputs["Roughness"].default_value = rough
         b.inputs["Metallic"].default_value = metal
+        if name in CLOTH:
+            b.inputs["Specular IOR Level"].default_value = .10
+            b.inputs["Sheen Weight"].default_value = .45
+            b.inputs["Sheen Roughness"].default_value = .45
+            b.inputs["Sheen Tint"].default_value = (*(min(1, v * .6 + .25) for v in col[:3]), 1)
+        if name in SSS:
+            b.inputs["Subsurface Weight"].default_value = SSS[name]
+            b.inputs["Subsurface Scale"].default_value = .012
+            b.inputs["Subsurface Radius"].default_value = (1, .8, .7)
+        if name == "ceramic":
+            b.inputs["Coat Weight"].default_value, b.inputs["Coat Roughness"].default_value = .6, .04
         m.diffuse_color = col
         src = None
         if tex:
@@ -211,43 +226,196 @@ def build(D, tex_dir):
             nt.links.new(src.outputs["Alpha"], b.inputs["Alpha"])
 
 
+# ---------- 旧化 ----------
+# 分类 -> 旧化参数。
+# macro 大块色差；dirt 缝隙里的脏；dust 朝上面的浮灰；edge 棱边磨损（颜色, 强度, 半径）；rv 粗糙度起伏；bump 低频不平
+AGE = {
+    "cloth": dict(macro=.13, dirt=.35, dust=.10, rv=.06, cavity=.55),
+    "steel": dict(macro=.07, dirt=.55, dust=.30, edge=((128, 126, 120), .8, .0030), rv=.30, bump=.05),
+    "plastic": dict(macro=.05, dirt=.55, dust=.22, edge=((214, 214, 210), .45, .0030), rv=.26, bump=.03),
+    "white": dict(macro=.05, dirt=.75, dust=.18, edge=((150, 142, 128), .5, .0025), rv=.24, bump=.03),
+    "wood": dict(macro=.07, dirt=.55, dust=.16, edge=((132, 112, 90), .55, .0020), rv=.22, bump=.02),
+    "wall": dict(macro=.075, dirt=.80, dust=.0, rv=.10, bump=.30, stain=.55),
+    "tile": dict(macro=.05, dirt=.75, dust=.12, rv=.34, bump=.05, stain=.30),
+    "metal": dict(macro=.04, dirt=.65, dust=.14, rv=.75),
+    "ceramic": dict(macro=.03, dirt=.70, dust=.0, rv=.45, stain=.18),
+    "paper": dict(macro=.08, dirt=.40, dust=.10, edge=((206, 190, 164), .5, .0015), rv=.08),
+}
+KIND = {}
+for k_, names in {
+    "steel": "steel steel_tread weld dark_grey rack_black perforated",
+    "plastic": "chair_blue suitcase mint black rubber offwhite green bucket_blue red eva keycap_white keycap_blue keycap_orange keycap_dark sole shoe_white shoe_black led_case grey_leg fan_dusty fan_wire fan_hub",
+    "white": "white white_frame cream_frame skirting edge_band",
+    "wood": "laminate door_wood light_wood planks",
+    "wall": "wall ceiling",
+    "metal": "chrome alu bolt zipper gold",
+    "ceramic": "ceramic",
+    "tile": "floor floor_passage dado terrazzo white_tile tile_blue tile_yellow granite",
+    "paper": "cardboard carton_print paper page book_red book_blue book_yellow book_white book_teal book_cream bag_dark brown notice label_red label_white",
+}.items():
+    for n_ in names.split():
+        KIND[n_] = k_
+KIND.update({n_: "cloth" for n_ in CLOTH})
+SSS = {"chair_blue": .10, "mint": .10, "eva": .25, "green": .12, "bucket_blue": .06, "white": .05, "keycap_white": .08, "cushion_pink": .08, "pillow_cream": .08, "fluff": .15}
+DUST = S(150, 142, 130)
+
+
 def detail_nodes(nt, b, src, name, col, rough, size):
-    """给渲染用的节点；网页端在 world.ts 里按 manifest.details 挂同样的贴图。"""
+    """渲染用的节点。分两层：
+    1. 平铺细节：法线、粗糙度、磨损贴图，网页端在 world.ts 里挂同样的图；
+    2. 旧化：按世界坐标、缝隙、棱边算出来的脏、灰、掉漆，烘焙时乘进光照贴图（见 bake.py），网页不用再算。"""
+    N, K = nt.nodes, nt.links
     d = bpy.data.images
+    a = AGE[KIND.get(name, "plastic")]
+
+    def node(kind, **kw):
+        n = N.new("ShaderNode" + kind)
+        for k, v in kw.items():
+            setattr(n, k, v)
+        return n
+
+    def math_(op, x, y=None, clamp=False):
+        n = node("Math", operation=op, use_clamp=clamp)
+        for i, v in enumerate((x, y)):
+            if v is None:
+                continue
+            if isinstance(v, (int, float)):
+                n.inputs[i].default_value = v
+            else:
+                K.new(v, n.inputs[i])
+        return n.outputs[0]
+
+    def ramp(x, lo, hi):
+        n = node("MapRange", interpolation_type="SMOOTHSTEP")
+        K.new(x, n.inputs["Value"])
+        n.inputs["From Min"].default_value, n.inputs["From Max"].default_value = lo, hi
+        return n.outputs["Result"]
+
+    def mix(f, x, y, mode="MIX"):
+        n = node("Mix", data_type="RGBA", blend_type=mode)
+        for i, v in ((0, f), (6, x), (7, y)):
+            if isinstance(v, (int, float)) and i == 0:
+                n.inputs[0].default_value = v
+            elif isinstance(v, tuple):
+                n.inputs[i].default_value = (*v[:3], 1)
+            else:
+                K.new(v, n.inputs[i])
+        return n.outputs[2]
+
+    geo = node("NewGeometry")
+    pos = geo.outputs["Position"]
+
+    def noise(scale, detail=3, rgh=.55, off=(0, 0, 0), squash=(1, 1, 1)):
+        mp = node("Mapping")
+        mp.inputs["Location"].default_value, mp.inputs["Scale"].default_value = off, squash
+        K.new(pos, mp.inputs[0])
+        n = node("TexNoise")
+        n.inputs["Scale"].default_value, n.inputs["Detail"].default_value, n.inputs["Roughness"].default_value = scale, detail, rgh
+        K.new(mp.outputs[0], n.inputs["Vector"])
+        return n.outputs[0]
 
     def tex(img, scale, data=True):
-        uv = nt.nodes.new("ShaderNodeUVMap")
-        uv.uv_map = "UVMap"
-        mp = nt.nodes.new("ShaderNodeMapping")
+        uv = node("UVMap", uv_map="UVMap")
+        mp = node("Mapping")
         mp.inputs["Scale"].default_value = (size[0] / scale, size[1] / scale, 1)
-        t = nt.nodes.new("ShaderNodeTexImage")
+        t = node("TexImage")
         t.image = d[img + ".png"]
         if data:
             t.image.colorspace_settings.name = "Non-Color"
-        nt.links.new(uv.outputs[0], mp.inputs[0])
-        nt.links.new(mp.outputs[0], t.inputs[0])
+        K.new(uv.outputs[0], mp.inputs[0])
+        K.new(mp.outputs[0], t.inputs[0])
         return t
 
+    # --- 平铺细节
     n_, s_, k_ = DETAIL.get(name, ("n_smooth", .2, .3))
-    nm = nt.nodes.new("ShaderNodeNormalMap")
-    nm.uv_map = "UVMap"
+    nmap = tex(n_, s_)
+    nm = node("NormalMap", uv_map="UVMap")
     nm.inputs["Strength"].default_value = k_
-    nt.links.new(tex(n_, s_).outputs[0], nm.inputs["Color"])
-    nt.links.new(nm.outputs[0], b.inputs["Normal"])
-    sep = nt.nodes.new("ShaderNodeSeparateColor")
-    nt.links.new(tex("smudge", .8).outputs[0], sep.inputs[0])
-    mul = nt.nodes.new("ShaderNodeMath")
-    mul.operation = "MULTIPLY"
-    mul.inputs[1].default_value = rough
-    nt.links.new(sep.outputs["Green"], mul.inputs[0])
-    nt.links.new(mul.outputs[0], b.inputs["Roughness"])
-    if src is None:
-        mx = nt.nodes.new("ShaderNodeMix")
-        mx.data_type, mx.blend_type = "RGBA", "MULTIPLY"
-        mx.inputs[0].default_value = 1
-        mx.inputs[6].default_value = col
-        nt.links.new(tex("wear", .6, False).outputs[0], mx.inputs[7])
-        nt.links.new(mx.outputs[2], b.inputs["Base Color"])
+    K.new(nmap.outputs[0], nm.inputs["Color"])
+    base = src.outputs["Color"] if src else mix(1.0, col, tex("wear", .6, False).outputs[0], "MULTIPLY")
+    if a.get("cavity"):                    # 织纹凹处更暗，颜色才有线的感觉
+        sep = node("SeparateColor")
+        K.new(nmap.outputs[0], sep.inputs[0])
+        c = math_("ADD", math_("MULTIPLY", ramp(sep.outputs["Blue"], .62, 1.0), a["cavity"]), 1.08 - a["cavity"])
+        base = mix(1.0, base, _grey(nt, c), "MULTIPLY")
+
+    # --- 旧化
+    big, mid, fine = noise(1.7), noise(9, 4, .6, (3, 7, 1)), noise(70, 3, .6, (9, 2, 5))
+    m = math_("ADD", math_("MULTIPLY", math_("SUBTRACT", big, .5), a["macro"] * 2.6), 1)
+    m = math_("ADD", m, math_("MULTIPLY", math_("SUBTRACT", mid, .5), a["macro"] * 1.3))
+    aged = _grey(nt, m)
+    ao = node("AmbientOcclusion", samples=4)
+    ao.inputs["Distance"].default_value = .10 if a is AGE["wall"] or a is AGE["tile"] else .022
+    occ = math_("SUBTRACT", 1, ao.outputs["AO"])
+    grime = math_("MULTIPLY", ramp(math_("ADD", occ, math_("MULTIPLY", math_("SUBTRACT", mid, .5), .55)), .22, .95), a["dirt"], True)
+    if a.get("stain"):                     # 墙根的鞋印和水渍、地砖上走出来的灰
+        sx = node("SeparateXYZ")
+        K.new(pos, sx.inputs[0])
+        low = math_("SUBTRACT", 1, ramp(sx.outputs["Z"], .02, .85)) if a is AGE["wall"] else 1.0
+        blot = ramp(noise(3.1, 5, .66, (5, 1, 8), (1, 1, .55)), .52, .78)
+        drip = ramp(noise(5.5, 4, .7, (2, 9, 4), (1, 1, .10)), .60, .86)
+        st = math_("MULTIPLY", math_("MULTIPLY", blot, low), a["stain"])
+        st = math_("ADD", st, math_("MULTIPLY", drip, a["stain"] * (.22 if a is AGE["wall"] else .35)), True)
+        grime = math_("MAXIMUM", grime, math_("MULTIPLY", st, .55))
+    aged = mix(math_("MULTIPLY", grime, .75), aged, mix(1.0, aged, (.52, .45, .36), "MULTIPLY"))
+    full = mix(1.0, base, aged, "MULTIPLY")
+    r = math_("MULTIPLY", rough, 1)
+    if a.get("edge"):
+        ec, ek, er = a["edge"]
+        bv = node("Bevel", samples=4)
+        bv.inputs["Radius"].default_value = er
+        dot = node("VectorMath", operation="DOT_PRODUCT")
+        K.new(bv.outputs[0], dot.inputs[0])
+        K.new(geo.outputs["Normal"], dot.inputs[1])
+        e = math_("SUBTRACT", 1, dot.outputs["Value"])
+        chip = math_("MULTIPLY", ramp(e, .012, .10), ramp(math_("ADD", math_("MULTIPLY", mid, .6), math_("MULTIPLY", fine, .4)), .535, .60))
+        chip = math_("MULTIPLY", chip, ek, True)
+        full = mix(chip, full, S(*ec))
+        r = math_("ADD", r, math_("MULTIPLY", chip, .12))
+    if a["dust"]:                          # 朝上的面积灰，常摸的地方被蹭掉
+        nz = node("SeparateXYZ")
+        K.new(geo.outputs["Normal"], nz.inputs[0])
+        du = math_("MULTIPLY", ramp(nz.outputs["Z"], .45, 1.0), ramp(math_("ADD", mid, math_("MULTIPLY", fine, .35)), .48, .95))
+        du = math_("MULTIPLY", du, a["dust"], True)
+        full = mix(du, full, DUST)
+        r = math_("ADD", r, math_("MULTIPLY", du, .5))
+    r = math_("ADD", r, math_("MULTIPLY", grime, .22))
+
+    # 粗糙度：手印、擦痕、局部磨亮
+    sm = node("SeparateColor")
+    K.new(tex("smudge", .8).outputs[0], sm.inputs[0])
+    q = math_("ADD", math_("MULTIPLY", math_("SUBTRACT", sm.outputs["Green"], .88), 1.9), math_("MULTIPLY", math_("SUBTRACT", mid, .5), 1.5))
+    r = math_("ADD", r, math_("MULTIPLY", q, a["rv"] * max(rough, .22)))
+    n = node("Clamp")
+    K.new(r, n.inputs[0])
+    n.inputs["Min"].default_value = .06
+    K.new(n.outputs[0], b.inputs["Roughness"])
+
+    nrm = nm.outputs[0]
+    if a.get("bump"):                      # 腻子不平、喷漆橘皮
+        bp = node("Bump")
+        bp.inputs["Strength"].default_value, bp.inputs["Distance"].default_value = a["bump"], .012
+        K.new(math_("ADD", noise(6.5, 2), math_("MULTIPLY", noise(23, 2, .5, (4, 4, 4)), .25)), bp.inputs["Height"])
+        K.new(nrm, bp.inputs["Normal"])
+        nrm = bp.outputs[0]
+    K.new(nrm, b.inputs["Normal"])
+    K.new(full, b.inputs["Base Color"])
+
+    # 烘焙用：旧化后的颜色 / 平铺颜色，存在一个没有接到输出的自发光节点上
+    dv = node("Mix", data_type="RGBA", blend_type="DIVIDE")
+    dv.inputs[0].default_value = 1
+    K.new(full, dv.inputs[6])
+    K.new(mix(1.0, base, (1, 1, 1), "MULTIPLY"), dv.inputs[7])
+    em = node("Emission")
+    em.name = "__age"
+    K.new(dv.outputs[2], em.inputs[0])
+
+
+def _grey(nt, v):
+    n = nt.nodes.new("ShaderNodeCombineColor")
+    for i in range(3):
+        nt.links.new(v, n.inputs[i])
+    return n.outputs[0]
 
 
 def details(D):
@@ -259,4 +427,6 @@ def details(D):
         n_, s_, k_ = DETAIL.get(name, ("n_smooth", .2, .3))
         w, h = (size or (1, 1))[:2]
         out[name] = dict(n=n_, r=[round(w / s_, 3), round(h / s_, 3)], k=k_, s=[round(w / .8, 3), round(h / .8, 3)], flat=tx is None, w=[round(w / .6, 3), round(h / .6, 3)])
+        if name in CLOTH:
+            out[name]["cloth"] = True
     return out

@@ -9,7 +9,7 @@ import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 from PIL import Image
-from . import geom, lighting
+from . import geom, lighting, materials
 
 SCALE = 2.6          # 贴图里 1.0 代表的亮度，网页端乘回来
 
@@ -130,7 +130,33 @@ def denoise(src, dst, size):
     bpy.data.scenes.remove(sc)
 
 
-def bake_atlas(name, obs, size, samples, work):
+def bake_age(j, size):
+    """旧化层：把每个材质临时改成输出“旧化后 / 平铺色”的比值，烘成一张图，之后乘进光照贴图。"""
+    im = bpy.data.images.new("age", size, size, alpha=True, float_buffer=True)
+    im.colorspace_settings.name = "Non-Color"
+    back = []
+    for m in {s.material for s in j.material_slots if s.material}:
+        nt = m.node_tree
+        out = next(n for n in nt.nodes if n.type == "OUTPUT_MATERIAL")
+        old = out.inputs["Surface"].links[0].from_socket
+        em = nt.nodes.get("__age") or nt.nodes.new("ShaderNodeEmission")
+        nt.links.new(em.outputs[0], out.inputs["Surface"])
+        nt.nodes["__bake"].image = im
+        nt.nodes.active = nt.nodes["__bake"]
+        back.append((nt, old, out))
+    c = bpy.context.scene.cycles
+    n, c.samples = c.samples, 24
+    bpy.ops.object.bake(type="EMIT", use_clear=True)
+    c.samples = n
+    for nt, old, out in back:
+        nt.links.new(old, out.inputs["Surface"])
+    a = np.empty(size * size * 4, "f4")
+    im.pixels.foreach_get(a)
+    bpy.data.images.remove(im)
+    return np.clip(a.reshape(size, size, 4)[::-1, :, :3], .15, 3)
+
+
+def bake_atlas(name, obs, size, samples, work, with_age=True):
     t = time.time()
     sc = lighting.cycles(samples)
     im = bpy.data.images.new(f"lm_{name}", size, size, alpha=True, float_buffer=True)
@@ -160,11 +186,12 @@ def bake_atlas(name, obs, size, samples, work):
     b.margin, b.margin_type = 5, "EXTEND"
     select([j])
     bpy.ops.object.bake(type="DIFFUSE", use_clear=True)
-    for m in {s.material for s in j.material_slots if s.material}:
-        m.node_tree.nodes.remove(m.node_tree.nodes["__bake"])
     raw = os.path.join(work, f"lm_{name}_raw.exr")
     im.filepath_raw, im.file_format = raw, "OPEN_EXR"
     im.save()
+    age = bake_age(j, size) if with_age else None
+    for m in {s.material for s in j.material_slots if s.material}:
+        m.node_tree.nodes.remove(m.node_tree.nodes["__bake"])
     bpy.data.objects.remove(j)
     for o in obs:
         o.hide_render = False
@@ -174,7 +201,8 @@ def bake_atlas(name, obs, size, samples, work):
     d = bpy.data.images.load(dst)
     a = np.empty(size * size * 4, "f4")
     d.pixels.foreach_get(a)
-    return a.reshape(size, size, 4)[::-1, :, :3]
+    a = a.reshape(size, size, 4)[::-1, :, :3]
+    return a if age is None else a * age
 
 
 def encode(a, path):
@@ -214,6 +242,7 @@ def export(L, objects, colliders, a):
                               export_animations=False, export_lights=False, export_cameras=False, export_tangents=False, export_vertex_color="NONE",
                               export_image_format="WEBP", export_image_quality=86)
     d = L.D
+    used = {m.name for o in objects for m in o.data.materials}
     # 网页坐标：x=x，z=-y（朝里为正），y=高度
     man = dict(
         lightScale=SCALE,
@@ -238,6 +267,12 @@ def export(L, objects, colliders, a):
             dict(name="厕所", x0=L.x0, x1=L.pw, z0=-L.py1, z1=-L.py0),
             dict(name="阳台", x0=L.x0, x1=L.x1, z0=-L.bal, z1=0),
         ],
+        details={k: v for k, v in materials.details(d).items() if k in used},
     )
+    dd = os.path.join(a.out, "detail")
+    os.makedirs(dd, exist_ok=True)
+    for n in {v["n"] for v in man["details"].values()} | {"smudge", "wear"}:
+        im = Image.open(os.path.join(a.work, "tex", n + ".png")).convert("RGB")
+        im.resize((min(im.width, 512),) * 2, Image.LANCZOS).save(os.path.join(dd, n + ".webp"), quality=90, method=6)
     json.dump(man, open(os.path.join(a.out, "manifest.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     print("exported", os.path.getsize(glb) // 1024, "KB raw glb")
