@@ -185,14 +185,15 @@ def sheet_teal():
 
 
 def plaid_blue():
+    """偏灰的蓝格床单：细密的小格，隔一段一道白线"""
     n = 512
-    a = flat(n, n, (82, 108, 150))
-    for p in (60, 230, 400):
-        a[p:p + 26] += 22
-        a[:, p:p + 26] += 22
-    a[300:306] = (200, 212, 226)
-    a[:, 150:156] = (200, 212, 226)
-    a[120:123] = (170, 86, 100)
+    a = flat(n, n, (109, 118, 136))
+    x = np.arange(n)
+    b = np.where((x // 16) % 2 == 0, 5.0, -5.0) + np.where((x // 64) % 2 == 0, 7.0, -4.0)
+    a += (b[None, :, None] + b[:, None, None]) * .8
+    for p, w, k in ((40, 6, .55), (54, 2, .35), (168, 2, .30), (296, 6, .55), (310, 2, .35), (424, 2, .30)):
+        a[p:p + w] += (np.array((214, 220, 228)) - a[p:p + w]) * k
+        a[:, p:p + w] += (np.array((214, 220, 228)) - a[:, p:p + w]) * k
     return img(a + rng.normal(0, 4, (n, n, 1)))
 
 
@@ -667,23 +668,70 @@ def checks(c, k=16):
 
 
 def floral_peach():
-    """粉橙底的大花被面"""
-    n = 512
+    """粉橙底的小花被面：成簇的小花、小叶，浅蓝和米黄的底色块"""
+    n = 1024
     r = np.random.default_rng(31)
-    im = img(flat(n, n, (232, 186, 160)) + noise(n, n, 3, 3)[..., None] * 8)
+    k = np.clip(noise(n, n, 2, 3) * 1.6 + .30, 0, 1)[..., None]
+    q = np.clip(noise(n, n, 2, 3) * 1.8 - .10, 0, 1)[..., None]
+    a = flat(n, n, (233, 192, 166)) * (1 - q) + np.array((190, 210, 206.0)) * q
+    a = a * (1 - .45 * k) + np.array((238, 214, 178.0)) * .45 * k
+    im = img(a)
     d = ImageDraw.Draw(im)
-    for c, k, s in (((168, 196, 190), 9, 1.5), ((240, 214, 150), 10, 1.2), ((222, 140, 132), 9, 1.3), ((244, 232, 220), 12, .9)):
-        for _ in range(k):
-            x, y, q = *r.uniform(0, n, 2), r.uniform(0, 1.2)
-            for a in range(6):
-                an, m = a * 1.047 + q, r.uniform(20, 30) * s
-                px, py = x + math.cos(an) * m, y + math.sin(an) * m
-                for ox in (-n, 0, n):
-                    for oy in (-n, 0, n):
-                        d.ellipse([px - m * .62 + ox, py - m * .62 + oy, px + m * .62 + ox, py + m * .62 + oy], fill=c)
-            for ox in (-n, 0, n):
-                d.ellipse([x - 9 * s + ox, y - 9 * s, x + 9 * s + ox, y + 9 * s], fill=(206, 150, 84))
-    return im.filter(ImageFilter.GaussianBlur(5))
+    pal = ((216, 128, 112), (236, 160, 128), (246, 236, 222), (222, 168, 92), (134, 168, 170))
+
+    def put(fn):
+        for ox in (-n, 0, n):
+            for oy in (-n, 0, n):
+                fn(ox, oy)
+
+    for _ in range(62):
+        cx, cy = r.uniform(0, n, 2)
+        for _ in range(r.integers(3, 6)):
+            x, y, s, t = cx + r.normal(0, 30), cy + r.normal(0, 30), r.uniform(6, 12), r.uniform(0, 6.28)
+            c = pal[r.integers(5)]
+            for i in range(5):
+                px, py = x + math.cos(t + i * 1.2566) * s, y + math.sin(t + i * 1.2566) * s
+                put(lambda ox, oy: d.ellipse([px - s * .72 + ox, py - s * .72 + oy, px + s * .72 + ox, py + s * .72 + oy], fill=c))
+            put(lambda ox, oy: d.ellipse([x - s * .4 + ox, y - s * .4 + oy, x + s * .4 + ox, y + s * .4 + oy], fill=(240, 214, 140)))
+        for _ in range(4):
+            x, y, t = cx + r.normal(0, 44), cy + r.normal(0, 44), r.uniform(0, 6.28)
+            put(lambda ox, oy: d.line([x + ox, y + oy, x + 20 * math.cos(t) + ox, y + 20 * math.sin(t) + oy], fill=(142, 160, 124), width=5))
+    return im.resize((512, 512), Image.LANCZOS)
+
+
+def quilt_film():
+    """收纳袋的半透明薄膜：白里透出里面被子的灰影，顺着折痕有深浅"""
+    n = 512
+    a, b, c = noise(n, n, 2, 4), noise(n, n, 3, 4), noise(n, n, 5, 3, (1, 4))
+    g = 176 + a * 20 + c * 8
+    g -= 34 * np.exp(-(np.abs(a - .05) / .05)) * np.clip(b + .55, 0, 1)
+    g -= 15 * np.exp(-(np.abs(b + .1) / .035))
+    return img(np.stack([g * .985, g * .995, g], -1))
+
+
+def n_crumple():
+    """揉过的塑料薄膜：一块块小平面，中间是尖的折线（可平铺）"""
+    n = 256
+    r = np.random.default_rng(17)
+    y, x = np.mgrid[0:n, 0:n] / n
+    h = np.zeros((n, n))
+    for k, amp in ((26, 1.0), (90, .45)):
+        P = r.uniform(0, 1, (k, 2))
+        G = r.normal(0, 1, (k, 2))
+        D = np.stack([np.minimum(abs(x - p[0]), 1 - abs(x - p[0])) ** 2 + np.minimum(abs(y - p[1]), 1 - abs(y - p[1])) ** 2 for p in P])
+        i = D.argmin(0)
+        dx, dy = (x - P[i, 0] + .5) % 1 - .5, (y - P[i, 1] + .5) % 1 - .5
+        d = np.sqrt(np.sort(D, 0)[:2])
+        h += amp * ((dx * G[i, 0] + dy * G[i, 1]) * 26 * np.clip((d[1] - d[0]) * k ** .5 * 2.2, 0, 1) + np.exp(-(d[1] - d[0]) * k ** .5 * 7) * 1.6)
+    return normal(h, .8)
+
+
+def n_twill():
+    """斜纹布：清楚的斜向纹路，没有大起伏"""
+    n = 256
+    y, x = np.mgrid[0:n, 0:n]
+    h = np.abs(np.sin((x + y) * math.pi / 16)) * .8 + np.sin(x * 2 * math.pi / 8) * .18
+    return normal(h + noise(n, n, 12, 2) * .12, .9)
 
 
 def box_black():
@@ -746,7 +794,7 @@ def n_net():
 
 
 DETAIL = dict(n_weave=n_weave, n_terry=n_terry, n_knit=n_knit, n_powder=n_powder, n_plaster=n_plaster, n_wood=n_wood, n_wrinkle=n_wrinkle,
-              n_leather=n_leather, n_tread=n_tread, n_rib=n_rib, n_cloth=n_cloth, n_smooth=n_smooth, wear=wear, smudge=smudge, n_bamboo=n_bamboo, n_crackle=n_crackle, n_net=n_net)
+              n_leather=n_leather, n_tread=n_tread, n_rib=n_rib, n_cloth=n_cloth, n_smooth=n_smooth, wear=wear, smudge=smudge, n_bamboo=n_bamboo, n_crackle=n_crackle, n_net=n_net, n_twill=n_twill, n_crumple=n_crumple)
 
 ALL = dict(
     plaster=plaster, floor_tile=floor_tile, floor_tile_passage=lambda: floor_tile((204, 194, 183)), terrazzo=terrazzo, small_white_tile=small_white_tile,
@@ -757,7 +805,7 @@ ALL = dict(
     dusty=dusty, dusty_wire=lambda: dusty(.86), dust_film=dust_film, label_red=label_red, label_white=label_white, box_side=box_side,
     night=night, carbon=carbon, screen_game=screen_game, screen_laptop=screen_laptop,
     bamboo=bamboo, eva_crackle=eva_crackle, check_pink=lambda: checks((232, 138, 164)), check_yellow=lambda: checks((238, 206, 112), 8),
-    floral_peach=floral_peach, box_black=box_black, label_blue=label_blue, deskmat=deskmat,
+    floral_peach=floral_peach, box_black=box_black, label_blue=label_blue, deskmat=deskmat, quilt_film=quilt_film,
 )
 
 

@@ -159,9 +159,10 @@ def paper_bag(m, M, w, d, h, mat="bag_dark", logo="gold"):
         m.box((-w * .16, -b * .97 - .0016, h * .36), (w * .16, -b * .97 + .002, h * .60), logo, 0)
 
 
-def suitcase(name, x, y, deg, w, d, h, mat="suitcase", ribs=7, frame=False, lay=False):
+def suitcase(name, x, y, deg, w, d, h, mat="suitcase", ribs=7, frame=False, lay=False, side=0):
     """拉杆箱：竖筋壳体、护角、拉链一圈、密码锁、提手、拉杆底座、四个万向轮。
-    ribs 竖筋条数；frame 铝框箱，中缝是一圈黑框加卡扣；lay 平放，轮子那头朝局部 -y"""
+    ribs 竖筋条数；frame 铝框箱，中缝是一圈黑框加卡扣；lay 平放，轮子那头朝局部 -y；
+    side 窄边每半边的竖棱条数，有的话顶面也接着起棱"""
     m = Mesh(name, (x, y, 0), dict(kind="suitcase", label="行李箱"))
     with m.under(at(x, y, 0) @ rot("Z", deg) @ (at(0, -h / 2, d / 2 + .004) @ rot("X", -90) if lay else at(0, 0, 0))):
         z0 = .058
@@ -179,6 +180,18 @@ def suitcase(name, x, y, deg, w, d, h, mat="suitcase", ribs=7, frame=False, lay=
             for i in range(ribs):
                 cx = (i - (ribs - 1) / 2) * w * .75 / (ribs - 1)
                 m.tube([(cx, s * d * .47, z0 + .040), (cx, s * (d / 2 + .0020), z0 + .062), (cx, s * (d / 2 + .0028), z0 + H / 2), (cx, s * (d / 2 + .0020), z0 + H - .062), (cx, s * d * .47, z0 + H - .040)], .0085 * min(1, 7.5 / ribs), mat, 10)
+        if side:
+            r = .0052 if side > 3 else .0085
+            for s in (-1, 1):
+                for q in (-1, 1):
+                    for i in range(side):
+                        yy = q * (.030 + (d / 2 - .030 - .030) * i / max(side - 1, 1))
+                        xx = w / 2 + .0008
+                        m.tube([(s * (w * .47), yy, z0 + .030), (s * xx, yy, z0 + .055), (s * xx, yy, z0 + H - .055), (s * (xx - .010), yy, z0 + H - .022), (s * (xx - .034), yy, z0 + H - .004)], r, mat, 8)
+                for i in range(ribs if side > 3 else 0):          # 顶面，让开拉杆座
+                    cx = (i - (ribs - 1) / 2) * w * .75 / (ribs - 1)
+                    if s < 0 or abs(cx) > .100:
+                        m.tube([(cx, s * .026, z0 + H - .0012), (cx, s * (d / 2 - .034), z0 + H - .0012), (cx, s * (d / 2 - .010), z0 + H - .014)], r * .9, mat, 8)
         # 拉链
         zz = [(p[0], 0, p[1]) for p in rrect(w + .003, H - .004, .055, 8)]
         with m.under(at(0, 0, z0 + H / 2)):
@@ -228,55 +241,6 @@ def suitcase(name, x, y, deg, w, d, h, mat="suitcase", ribs=7, frame=False, lay=
     a = math.radians(deg)
     ex, ey = abs(w / 2 * math.cos(a)) + abs(d / 2 * math.sin(a)), abs(w / 2 * math.sin(a)) + abs(d / 2 * math.cos(a))
     collide(x - ex, y - ey, x + ex, y + ey, 0, h)
-
-
-def backpack(m, M):
-    """黑色双肩包：主仓、前袋、侧网兜、拉链、肩带、提手、织带扣。局部背面朝 +y"""
-    def build(q):
-        def lump(c, s, p=3.0, n=18):
-            V, F = [], []
-            for i in range(n + 1):
-                b_ = math.pi * (i / n - .5)
-                for k in range(2 * n):
-                    a = math.pi * k / n
-                    f = lambda t: math.copysign(abs(t) ** (2 / p), t)
-                    x, y, z = f(math.cos(b_)) * f(math.cos(a)), f(math.cos(b_)) * f(math.sin(a)), f(math.sin(b_))
-                    sag = .05 * math.sin(z * 4 + x * 3) + .03 * math.sin(x * 9 + z * 5)
-                    V.append((c[0] + s[0] * x * (1 - .10 * z) * (1 + sag * .4), c[1] + s[1] * y * (1 - .18 * z + sag), c[2] + s[2] * z))
-            for i in range(n):
-                F += [(i * 2 * n + k, i * 2 * n + (k + 1) % (2 * n), (i + 1) * 2 * n + (k + 1) % (2 * n), (i + 1) * 2 * n + k) for k in range(2 * n)]
-            q.add(V, F, "x", True)
-
-        lump((0, 0, .215), (.150, .085, .215), 3.4)
-        lump((0, -.080, .140), (.118, .045, .115), 3.6)
-        lump((0, -.070, .300), (.100, .028, .060), 3.4)
-        for s in (-1, 1):
-            lump((s * .148, .0, .110), (.026, .060, .090), 3.2)
-
-    V, F = organic("backpack", build, .0055, 3, 9000)
-    with m.under(M):
-        m.raw(V, F, "pack", True)
-        z_ = "zipper"
-        arch = lambda w, zb, zt, y, bow: [(-w, y, zb), (-w, y - bow * .4, zb + (zt - zb) * .6)] + [(-w * math.cos(t), y - bow, zt - w * .55 + w * .55 * math.sin(t)) for t in np.linspace(.25, math.pi - .25, 14)] + [(w, y - bow * .4, zb + (zt - zb) * .6), (w, y, zb)]
-        for dy in (-.004, .004):
-            m.tube([(p[0] * 1.0, p[1] + dy, p[2]) for p in arch(.146, .16, .415, -.012, .006)], .0028, "rubber", 6)
-        m.tube(arch(.146, .16, .415, -.012, .006), .0024, z_, 6)
-        m.tube(arch(.108, .10, .262, -.110, .010), .0024, z_, 6)
-        m.tube([(-.085, -.096, .315), (0, -.1015, .318), (.085, -.096, .315)], .0024, z_, 6)
-        for p in ((.108, -.112, .13), (-.146, -.014, .20), (.086, -.098, .314)):
-            m.tube([p, (p[0] + .004, p[1] - .006, p[2] - .012), (p[0] + .004, p[1] - .008, p[2] - .034)], .0026, "rubber", 6)
-        # 提手和肩带
-        m.tube(spline([(-.035, .050, .415), (-.030, .058, .445), (0, .062, .456), (.030, .058, .445), (.035, .050, .415)]), .0070, "rubber", 10)
-        for s in (-1, 1):
-            def strap(u, v, s=s):
-                t = u * math.pi * .92
-                return s * (.055 + .055 * math.sin(t) + .035 * u) + (v - .5) * .060 * (1 - .4 * u), .078 + .075 * math.sin(t), .405 - .36 * u + .012 * math.sin(u * 9)
-            m.sheet(strap, 24, 6, "pack", .012)
-            m.sheet(lambda u, v, s=s: (s * (.118 + .012 * u) + (v - .5) * .024, .080 - .030 * u, .055 - .040 * u), 6, 2, "rubber", .003)
-            m.box((s * .118 - .016, .076, .050), (s * .118 + .016, .086, .068), "rubber", .003)
-        # 侧网兜口的松紧边
-        for s in (-1, 1):
-            m.tube([(s * .160, -.052, .196), (s * .178, -.020, .200), (s * .178, .022, .200), (s * .160, .052, .196)], .0040, "rubber", 8)
 
 
 def fold_table(m, M, top="light_wood", pad=True):

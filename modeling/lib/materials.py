@@ -120,7 +120,7 @@ def table(D):
         stripes=((255, 255, 255), .98, 0, "stripes", (.3, .6)),
         plaid_blanket=((255, 255, 255), .98, 0, "plaid_blanket", (.5, .5)),
         sheet_teal=((255, 255, 255), .95, 0, "sheet_teal", (.8, .8)),
-        plaid_blue=((255, 255, 255), .95, 0, "plaid_blue", (.7, .7)),
+        plaid_blue=((255, 255, 255), .95, 0, "plaid_blue", (.36, .36)),
         tent_gauze=((255, 255, 255), .95, 0, "tent_gauze", (1.9, .9)),
         mousepad=((255, 255, 255), .9, 0, "mousepad", (.6, .6)),
         notice=((255, 255, 255), .9, 0, "notice", (1, 1)),
@@ -141,15 +141,17 @@ def table(D):
         charcoal=((62, 63, 66), .97, 0, None, None),
         white_cloth=((226, 226, 224), .95, 0, None, None),
         cloth_black=((34, 35, 39), .95, 0, None, None),
-        pants_grey=((136, 138, 128), .95, 0, None, None),
+        pants_grey=((110, 112, 103), .95, 0, None, None),
         olive=((94, 108, 58), .92, 0, None, None),
-        umbrella=((122, 160, 192), .7, 0, None, None),
-        quilt_bag=((224, 227, 230), .55, 0, None, None),
+        umbrella=((118, 140, 164), .7, 0, None, None),
+        quilt_film=((255, 255, 255), .34, 0, "quilt_film", (.62, .62)),
+        umbrella_grip=((150, 182, 210), .36, 0, None, None),
+        zip_teeth=((31, 32, 35), .45, .2, None, None),
         leather_black=((30, 31, 36), .34, 0, None, None),
         webbing=((26, 27, 30), .8, 0, None, None),
         net_black=((50, 51, 55), .8, 0, None, None),
         chair_black=((30, 31, 33), .48, 0, None, None),
-        bag_red=((188, 34, 50), .3, 0, None, None),
+        bag_red=((186, 30, 48), .24, 0, None, None),
         bag_green=((140, 206, 40), .3, 0, None, None),
         wrap_blue=((30, 66, 178), .22, 0, None, None),
         mint_green=((150, 206, 160), .4, 0, None, None),
@@ -161,7 +163,7 @@ def table(D):
         eva_crackle=((255, 255, 255), .75, 0, "eva_crackle", (.075, .075)),
         check_pink=((255, 255, 255), .95, 0, "check_pink", (.12, .12)),
         check_yellow=((255, 255, 255), .95, 0, "check_yellow", (.12, .12)),
-        floral_peach=((255, 255, 255), .95, 0, "floral_peach", (.62, .62)),
+        floral_peach=((255, 255, 255), .95, 0, "floral_peach", (.50, .50)),
         box_black=((255, 255, 255), .45, 0, "box_black", (1, 1)),
         label_blue=((255, 255, 255), .4, 0, "label_blue", (1, 1)),
         deskmat=((255, 255, 255), .85, 0, "deskmat", (.6, .6)),
@@ -178,7 +180,7 @@ for names, d in {
     "stripes towel_blue fluff mat_pile": ("n_terry", .045, 1.9),
     "khaki": ("n_cloth", .14, .8),
     "plaid_blanket hoodie sweater shoe_knit": ("n_knit", .035, .9),
-    "jacket pack": ("n_cloth", .16, .8),
+    "jacket": ("n_cloth", .16, .8),
     "jacket_trim": ("n_rib", .04, .9),
     "bag_film": ("n_wrinkle", .12, .9),
     "tent_gauze": ("n_weave", .012, .5),
@@ -190,9 +192,12 @@ for names, d in {
     "eva_crackle": ("n_crackle", .075, 1.1),
     "net_black": ("n_net", .030, 1.0),
     "leather_black": ("n_leather", .045, .5),
-    "quilt_bag bag_red bag_green wrap_blue": ("n_wrinkle", .20, .8),
-    "charcoal white_cloth check_pink check_yellow floral_peach umbrella deskmat webbing mat_edge": ("n_weave", .030, .7),
-    "olive pants_grey cloth_black": ("n_cloth", .15, .8),
+    "quilt_film": ("n_wrinkle", .34, .55),
+    "bag_red bag_green wrap_blue": ("n_crumple", .15, .9),
+    "white_cloth check_pink check_yellow floral_peach umbrella deskmat webbing mat_edge": ("n_weave", .030, .7),
+    "pack": ("n_weave", .014, .55),
+    "cloth_black charcoal": ("n_weave", .020, .75),
+    "olive pants_grey": ("n_twill", .030, .8),
     "suitcase_silver suitcase_plum chair_black": ("n_powder", .05, .3),
 }.items():
     for n in names.split():
@@ -209,7 +214,7 @@ SMUDGE = SCAN.get("smudge", {}).get("size", .8)
 PLAIN = {"tube_light", "foliage", "leaves", "screen", "screen_game", "screen_laptop", "led_blue", "glass", "frosted", "dark_glass", "water_bottle", "water", "dust", "gasket", "mirror", "lid_glass", "film_clear", "cola"}
 
 EMIT = {"tube_light": 14.0, "screen": 1.6, "screen_game": 2.6, "screen_laptop": 2.2, "led_blue": 3.0, "foliage": .8, "leaves": .8}
-ALPHA = {"glass": .07, "frosted": .97, "water_bottle": .34, "water": .22, "bag_film": .86, "film_clear": .20}
+ALPHA = {"glass": .07, "frosted": .97, "water_bottle": .34, "water": .22, "bag_film": .86, "film_clear": .20, "bag_red": .76, "bag_green": .74}
 MASK = {"perforated", "leaves"}
 BLEND = {"dust"}
 
@@ -276,6 +281,7 @@ def build(D, tex_dir):
 # macro 大块色差；dirt 缝隙里的脏；dust 朝上面的浮灰；edge 棱边磨损（颜色, 强度, 半径）；rv 粗糙度起伏；bump 低频不平
 AGE = {
     "cloth": dict(macro=.13, dirt=.35, dust=.10, rv=.06, cavity=.55),
+    "dark": dict(macro=.035, dirt=.18, dust=.05, rv=.05, cavity=.35),
     "steel": dict(macro=.07, dirt=.55, dust=.30, edge=((128, 126, 120), .8, .0030), rv=.30, bump=.05),
     "plastic": dict(macro=.05, dirt=.55, dust=.22, edge=((214, 214, 210), .45, .0030), rv=.26, bump=.03),
     "white": dict(macro=.05, dirt=.75, dust=.18, edge=((150, 142, 128), .5, .0025), rv=.24, bump=.03),
@@ -290,7 +296,7 @@ AGE = {
 KIND = {}
 for k_, names in {
     "steel": "steel steel_tread weld dark_grey rack_black perforated",
-    "plastic": "chair_blue suitcase mint black rubber offwhite green bucket_blue red eva keycap_white keycap_blue keycap_orange keycap_dark sole shoe_white shoe_black led_case eva_crackle leather_black chair_black mint_green suitcase_silver suitcase_plum quilt_bag bag_red bag_green wrap_blue grey_leg fan_dusty fan_wire fan_hub",
+    "plastic": "chair_blue suitcase mint black rubber offwhite green bucket_blue red eva keycap_white keycap_blue keycap_orange keycap_dark sole shoe_white shoe_black led_case eva_crackle leather_black chair_black mint_green suitcase_silver suitcase_plum umbrella_grip zip_teeth quilt_film bag_red bag_green wrap_blue grey_leg fan_dusty fan_wire fan_hub",
     "white": "white white_frame cream_frame skirting edge_band",
     "wood": "laminate door_wood light_wood planks bamboo",
     "wall": "wall",
@@ -303,6 +309,7 @@ for k_, names in {
     for n_ in names.split():
         KIND[n_] = k_
 KIND.update({n_: "cloth" for n_ in CLOTH})
+KIND.update({n_: "dark" for n_ in "pack cloth_black charcoal webbing net_black jacket jacket_trim deskmat leather_black chair_black zip_teeth quilt_film white_cloth umbrella bag_red bag_green".split()})      # 新东西、深色布：不要大块斑驳
 SSS = {"chair_blue": .10, "mint": .10, "eva": .25, "green": .12, "bucket_blue": .06, "white": .05, "keycap_white": .08, "cushion_pink": .08, "pillow_cream": .08, "fluff": .15}
 DUST = S(150, 142, 130)
 

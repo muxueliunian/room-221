@@ -29,6 +29,38 @@ def soft_pack(key, outline, h, lines=(), pressure=6, frames=26, gravity=0.0, sol
     return smooth_loop(relax(P, F, sm), edge_count(F, nt)), F, uv, nt
 
 
+def normals(P, F):
+    n = np.zeros_like(P)
+    fn = np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]])
+    for i in range(3):
+        np.add.at(n, F[:, i], fn)
+    return n / (np.linalg.norm(n, axis=1, keepdims=True) + 1e-9)
+
+
+def crease(P, F, uv, amp=.003, size=.07, seed=0, stretch=(1, 1), sharp=.16, keep=.55, mask=None):
+    """揉过的折痕：在裁片上撒点划分小块，沿小块的边界顶起或压下一道棱。
+    size 是小块大小（米），stretch 拉长成长褶，sharp 越小棱越尖，keep 是保留多少道棱。"""
+    r = np.random.default_rng(seed)
+    q = uv / np.array(stretch, float)
+    lo, hi = q.min(0) - size, q.max(0) + size
+    n = max(8, int(np.prod(hi - lo) / size ** 2))
+    pts = r.uniform(lo, hi, (n, 2))
+    q = q + size * .22 * np.column_stack([np.sin(q[:, 1] / size * 2.1 + 1), np.sin(q[:, 0] / size * 1.7 + 2)])
+    d = np.sqrt(((q[:, None] - pts[None]) ** 2).sum(-1))
+    o = np.argpartition(d, 1, 1)[:, :2]
+    a = np.take_along_axis(d, o, 1)
+    gap = np.abs(a[:, 0] - a[:, 1])
+    i, j = o.min(1), o.max(1)
+    w = np.sin(i * 12.9898 + j * 78.233) * 43758.5453
+    w = w - np.floor(w)
+    on = w < keep
+    w = np.where(w * 7 % 1 < .62, 1.0, -.7) * (.45 + .55 * (w * 31 % 1)) * on
+    h = amp * w * np.exp(-np.abs(gap) / (sharp * size))
+    if mask is not None:
+        h = h * mask
+    return P + normals(P, F) * h[:, None]
+
+
 def edge_count(F, nt):
     """两层软包的边界点排在最前面：上下两层共用的点就是边界。"""
     return len(np.intersect1d(F[:nt], F[nt:]))
@@ -173,7 +205,7 @@ JACKET = curve([(-.27, -.44), (0, -.455), (.27, -.44), (.285, -.10), (.30, .13),
                 (.165, .50), (.135, .635), (0, .69), (-.135, .635), (-.165, .50), (-.15, .375), (-.30, .335), (-.43, .25), (-.56, -.04), (-.645, -.32), (-.555, -.36), (-.42, -.12), (-.30, .13), (-.285, -.10)], 3)
 
 
-def garment(m, key, M, solids, mat, quilt=False, scale=1.0, frames=60, p=None, bend=.12, fold_fn=None, trim=None, friction=30, sleeves=True, body_mul=1.0, hold=None):
+def garment(m, key, M, solids, mat, quilt=False, scale=1.0, frames=60, p=None, bend=.12, fold_fn=None, trim=None, friction=30, sleeves=True, body_mul=1.0, hold=None, h=.0185, gap=.03, sd=.007, wrinkle=None):
     """带帽外套/卫衣。quilt=True 为横向绗缝的羽绒服。"""
     o = JACKET * scale
     p = p if p is not None else (3.6 if quilt else .7)
@@ -190,7 +222,7 @@ def garment(m, key, M, solids, mat, quilt=False, scale=1.0, frames=60, p=None, b
             lines.append(line((-.5 * scale, y), (.5 * scale, y), 40) if y > -.05 * scale else line((-.28 * scale, y), (.28 * scale, y), 24))
             y += .092
         lines.append(line((-.13 * scale, .385 * scale), (.13 * scale, .385 * scale), 10))
-    V, F, uv, sew, nt = two_layer(o, .0185, .03, lines)
+    V, F, uv, sew, nt = two_layer(o, h, gap, lines)
     W = V.copy()
     if fold_fn:
         W = fold_fn(W)
@@ -198,8 +230,10 @@ def garment(m, key, M, solids, mat, quilt=False, scale=1.0, frames=60, p=None, b
     sig = (np.round(W, 4).tobytes(), F.tobytes(), repr([(s[0], np.round(np.array(s[1], float), 3).tobytes(), np.round(np.array(s[2], float), 3).tobytes()) for s in solids]), p, bend, frames, quilt, friction)
     pin = [i for i in range(len(V)) if hold and V[i, 2] <= 0 and hold(V[i, 0] / scale, V[i, 1] / scale)]
     sig += (tuple(pin),) if pin else ()
-    P = cached(key, sig, lambda: dict(V=simulate(W, F, solids, frames, p, sew, pin, 10, bend, .25, self_d=.007, dist=.007, quality=4, friction=friction)))["V"].astype(float)
+    P = cached(key, sig, lambda: dict(V=simulate(W, F, solids, frames, p, sew, pin, 10, bend, .25, self_d=sd, dist=sd, quality=4, friction=friction)))["V"].astype(float)
     P = relax(smooth_loop(relax(P, F, 1), edge_count(F, nt)), F, 1, .25)
+    for k in wrinkle or ():
+        P = crease(P, F, uv, **k)
     if quilt:        # 绗缝鼓包：沿法线按离缝线的距离鼓起
         n = np.zeros_like(P)
         fn = np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]])
@@ -357,11 +391,15 @@ def hanger(m, M, w=.40, mat="alu"):
         m.tube([(.003 * math.cos(i * 1.4), .003 * math.sin(i * 1.4), .0 + i * .0018) for i in range(16)] + [(0, 0, .034), (-.004, 0, .052)] + [(.018 * math.cos(a) - .0, 0, .066 + .018 * math.sin(a)) for a in np.linspace(3.5, -1.0, 12)], .0016, mat, 6)
 
 
+def seed_of(key):
+    return sum(map(ord, key))
+
+
 # ---------- 塑料袋 ----------
-def plastic_bag(m, key, M, solids, mat="bag_film", w=.34, h=.36, p=1.0, print_=None):
+def plastic_bag(m, key, M, solids, mat="bag_film", w=.34, h=.36, p=1.0, print_=None, film=False):
     """背心袋：两个提手，瘪下去堆着"""
     o = [(-w / 2, 0), (w / 2, 0), (w / 2 + .01, h * .62), (w / 2, h), (w / 2 - .075, h), (w / 2 - .085, h * .74), (0, h * .66), (-w / 2 + .085, h * .74), (-w / 2 + .075, h), (-w / 2, h), (-w / 2 - .01, h * .62)]
-    V, F, uv, sew, nt = two_layer(o, .017, .03)
+    V, F, uv, sew, nt = two_layer(o, .0095 if film else .017, .03)
     W = V.copy()
     k = V[:, 1] / h
     W[:, 0] *= .72 + .25 * np.sin(k * 3)
@@ -371,6 +409,11 @@ def plastic_bag(m, key, M, solids, mat="bag_film", w=.34, h=.36, p=1.0, print_=N
     sig = (np.round(W, 4).tobytes(), repr(solids), p)
     P = cached(key, sig, lambda: dict(V=simulate(W, F, solids, 34, p, (), (), 16, .02, .12, self_d=.005, dist=.005, quality=4)))["V"].astype(float)
     P = relax(P, F, 1, .3)
+    if film:                              # 薄塑料：先是长的拉折，再是碎的尖褶
+        P = crease(P, F, uv, .0075, .060, seed_of(key), (1, 1.9), .20, .8)
+        P = crease(P, F, uv, .0036, .028, seed_of(key) + 1, (1, 1.3), .22, .7)
+        for sl in (slice(0, nt), slice(nt, None)):      # 袋底和袋口的热封边
+            seam(m, trace(line((-w * .48, .010), (w * .48, .010), 40), uv, P, F, sl, .0006), .0009, mat, 4)
     put(m, P, F, uv, nt, mat)
     if print_:
         c = uv[F].mean(1)

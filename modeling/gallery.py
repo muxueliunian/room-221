@@ -12,7 +12,7 @@ import numpy as np  # noqa: E402
 from mathutils import Matrix, Vector  # noqa: E402
 from lib import dressing, geom, layout, lighting, materials, textures  # noqa: E402
 from lib.geom import Mesh, at, rot  # noqa: E402
-from assets import bunk, chair, fixtures, openings, sanitary, shoes, soft, stuff, tech, wood  # noqa: E402
+from assets import bunk, chair, daily, fixtures, openings, sanitary, shoes, soft, stuff, tech, wood  # noqa: E402
 
 GROUND = [("box", (-3, -3, -.3), (3, 3, 0))]
 
@@ -110,7 +110,7 @@ def g_clutter(L):
     one(lambda m: stuff.bear(m, at(-.10, -.16, 0) @ rot("Z", 6)))
     one(lambda m: (dressing.detergent(m, at(.12, -.10, 0) @ rot("Z", 8), "white", .235), dressing.detergent(m, at(.22, -.05, 0) @ rot("Z", -8), "book_blue", .20), dressing.tissue(m, at(.24, -.24, 0) @ rot("Z", -12))))
     moved(lambda: stuff.suitcase("s", 0, 0, 0, .44, .27, .64), at(.52, .34, 0) @ rot("Z", -22))
-    one(lambda m: stuff.backpack(m, at(.60, -.12, 0) @ rot("Z", -16)))
+    one(lambda m: daily.pack(m, at(.60, -.12, 0) @ rot("Z", -16)))
     one(lambda m: chair.chair(m, 1.08, .20, 212))
     k = Matrix.Translation((-(L.pw + .1), -(L.py0 + .3), 0))
     moved(lambda: stuff.broom_set(L), at(-1.10, .36, 0) @ rot("Z", -70) @ k)
