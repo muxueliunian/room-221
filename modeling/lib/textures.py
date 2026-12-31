@@ -523,8 +523,8 @@ def smudge():
 def dusty():
     """积灰：灰黑色絮状灰尘盖在发黄的白色上"""
     n = 512
-    k = np.clip(noise(n, n, 10, 4) * 1.5 + .42, 0, 1)[..., None]
-    return img(flat(n, n, (206, 200, 184)) * (1 - k) + (np.array((92, 87, 80)) + noise(n, n, 30, 2)[..., None] * 20) * k)
+    k = np.clip(noise(n, n, 4, 5) * .85 + .50, .12, .92)[..., None]
+    return img(flat(n, n, (204, 199, 186)) * (1 - k) + (np.array((106, 101, 93)) + noise(n, n, 40, 2)[..., None] * 9) * k)
 
 
 def dust_film():

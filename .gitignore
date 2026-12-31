@@ -12,3 +12,7 @@ __pycache__/
 *.local
 .DS_Store
 Thumbs.db
+
+# 素材单独预览产生的缓存
+modeling/cache/t_*.npz
+modeling/cache/g_*.npz

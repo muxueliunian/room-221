@@ -22,7 +22,7 @@ def balcony(L):
     m.box((x0, y1, z), (sx, y1 + W, z + .16), "white", .004)
     m.box((sx - .05, y1 - .005, z), (sx, y1 + W, p), "white", .003)
     m.box((x0 - W, W * .6, H), (x1 + W, y1 + W, H + .06), "ceiling", 0)
-    m.box((x0 - W, y1, H - .25), (x1 + W, y1 + W, H), "wall", 0)
+    m.box((x0, y1, H - .25), (x1, y1 + W, H), "wall", 0)
     m.done()
     collide(x0 - W, y1, x1 + W, y1 + W)
     collide(x0 - W, W, x0, y1)

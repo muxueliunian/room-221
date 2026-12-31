@@ -5,8 +5,26 @@ from lib.geom import at, rot
 from .soft import seam
 
 # 站位 y（脚跟到脚尖）、半宽、鞋面顶高、底部翘起
-LAST = [(-.1425, .0, .056, .007), (-.1412, .0085, .060, .006), (-.1375, .0185, .066, .004), (-.128, .030, .073, .002), (-.110, .0365, .076, 0), (-.085, .0385, .074, 0), (-.055, .0385, .073, 0), (-.025, .0395, .079, 0),
-        (.000, .042, .077, 0), (.025, .0455, .068, 0), (.050, .048, .058, 0), (.075, .0475, .050, .001), (.098, .043, .0445, .003), (.118, .035, .0385, .006), (.131, .0245, .0315, .009), (.1385, .0145, .026, .011), (.1418, .0070, .023, .012), (.1430, .0, .021, .012)]
+LAST = [(-.1425, .0, .056, .007), (-.1412, .0097, .060, .006), (-.1375, .0185, .066, .004), (-.128, .0292, .073, .002), (-.110, .0365, .076, 0), (-.085, .0385, .074, 0), (-.055, .0385, .073, 0), (-.025, .0395, .079, 0),
+        (.000, .042, .077, 0), (.025, .0455, .068, 0), (.050, .048, .058, 0), (.075, .0472, .050, .001), (.095, .0440, .0450, .003), (.110, .0416, .0405, .005), (.120, .0374, .0370, .007), (.130, .0302, .0325, .009), (.137, .0214, .0280, .011), (.1412, .0118, .0245, .012), (.1430, .0, .0215, .0125)]
+
+
+def weld_verts(V, F):
+    """合并重合的点，左右两半在中线处的明暗才连续"""
+    key, idx, out = {}, [], []
+    for p in V:
+        k = tuple(round(c, 5) for c in p)
+        if k not in key:
+            key[k] = len(out)
+            out.append(p)
+        idx.append(key[k])
+    G = []
+    for f in F:
+        g = [idx[i] for i in f]
+        g = [a for n, a in enumerate(g) if a != g[n - 1]]
+        if len(g) > 2:
+            G.append(tuple(g))
+    return out, G
 
 
 def _dense(k):
@@ -18,19 +36,15 @@ def _dense(k):
 
 
 def outline(e=0.0, n=0):
-    """鞋底外轮廓，内侧略直、外侧略鼓"""
+    """鞋底外轮廓，内侧略直、外侧略鼓；按法线外扩 e"""
     n = n or QN[0]
     y, w, _, _ = _dense(n)
-    R = [(w_ + e + .003 * math.sin((y_ + .14) * 11), y_) for y_, w_ in zip(y, w)]
-    Lf = [(-(w_ + e) * (.97 if y_ < .02 else 1.0), y_) for y_, w_ in zip(y, w)]
-    p = R + Lf[::-1]
-    # 两端收成圆头：外扩量沿法向分配
-    q = []
-    for i, (x, y_) in enumerate(p):
-        j = i if i < n else 2 * n - 1 - i
-        f = math.sqrt(max(0, 1 - min(1, w[j] / .030) ** 2))
-        q.append((x * (1 - f) + (math.copysign(w[j], x) if w[j] > 1e-6 else 0) * f + math.copysign(e * (1 - f) * 0, x), y_ + (e * f if y_ > 0 else -e * f)))
-    return q
+    P = np.array([(w_ + .003 * math.sin((y_ + .14) * 11) * min(1, w_ / .02), y_) for y_, w_ in zip(y, w)] + [(-w_ * (.97 if y_ < .02 else 1.0), y_) for y_, w_ in zip(y[1:-1], w[1:-1])][::-1])
+    t = np.roll(P, -1, 0) - np.roll(P, 1, 0)
+    t /= np.linalg.norm(t, axis=1, keepdims=True)
+    Q = P + np.column_stack([t[:, 1], -t[:, 0]]) * e
+    q = [tuple(p) for p in Q]
+    return q[:n] + [q[n - 1]] + q[n:] + [q[0]]        # 两端各重复一次，左右点数相同
 
 
 QN = [52]     # 当前鞋的轮廓分段数，精简版更少
@@ -48,7 +62,7 @@ def slab(m, e0, e1, z0, z1, mat, n=0):
     mid = outline((e0 + e1) / 2 + .0012, n)
     V = [(x, y, z0 + rise(y)) for x, y in a] + [(x, y, (z0 + z1) / 2 + rise(y)) for x, y in mid] + [(x, y, z1 + rise(y)) for x, y in b]
     F = [(r * k + i, r * k + (i + 1) % k, (r + 1) * k + (i + 1) % k, (r + 1) * k + i) for r in range(2) for i in range(k)]
-    m.add(V, F, mat, True)
+    m.add(*weld_verts(V, F), mat, True)
     for z, o, fl in ((z0, a, True), (z1, b, False)):
         c = [((o[i][0] + o[k - 1 - i][0]) / 2, (o[i][1] + o[k - 1 - i][1]) / 2, z + rise(o[i][1])) for i in range(n)]
         VV = [(x, y, z + rise(y)) for x, y in o[:n]] + c + [(x, y, z + rise(y)) for x, y in o[n:][::-1]]
@@ -129,7 +143,7 @@ def shoe(m, M, upper="shoe_white", sole="sole", out="rubber", accent=None, toe=N
                                 mats.setdefault("_v", {})[(side, inner, j)] = V[j]
             vs = mats.pop("_v")
             for mt, (fs, dd) in mats.items():
-                m.add([vs[k] for k in dd], [q[::-1] if False else q for q in fs], mt, True)
+                m.add(*weld_verts([vs[k] for k in dd], fs), mt, True)
             # 鞋口包边：厚海绵领口
             col = []
             for i in range(nst):
@@ -212,7 +226,7 @@ def slide(m, M, mat="eva", tread="eva", bumps=True):
         c = [(x, y, .034 + rise(y)) for x, y in o]
         d = [(x * .965, y * .985, .040 + rise(y) * .9) for x, y in o]
         V = a + b + c + d
-        m.add(V, [(r * k + i, r * k + (i + 1) % k, (r + 1) * k + (i + 1) % k, (r + 1) * k + i) for r in range(3) for i in range(k)], mat, True)
+        m.add(*weld_verts(V, [(r * k + i, r * k + (i + 1) % k, (r + 1) * k + (i + 1) % k, (r + 1) * k + i) for r in range(3) for i in range(k)]), mat, True)
         nu = 9
         G = []
         for i in range(n):

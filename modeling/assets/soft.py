@@ -94,14 +94,17 @@ def pink_cushion(m, M):
     e = .022
     inner = rrect_pts(w - 2 * e, h - 2 * e, .03)
     P, F, uv, nt = inflate(rrect_pts(w, h, .025), .0105, .165, .06, [inner + [inner[0]]], flange=e, seed=3, lump=1.7, wrinkle=.0042, freq=26)
-    # 奶油色拼布：弧形月牙
+    # 奶油色拼布：斜放的椭圆，边上压一道绲边
     c = uv[F].mean(1)
-    k = (((c[:, 0] - .02) / .125) ** 2 + ((c[:, 1] + .205) / .075) ** 2 < 1) & (c[:, 1] > -.235 + .25 * abs(c[:, 0]) ** 1.5)
+    ell = lambda a, k=1: (.012 + k * (.118 * math.cos(a) * .97 - .062 * math.sin(a) * .24), -.182 + k * (.118 * math.cos(a) * .24 + .062 * math.sin(a) * .97))
+    dx, dy = c[:, 0] - .012, c[:, 1] + .182
+    k = ((dx * .97 + dy * .24) / .118) ** 2 + ((-dx * .24 + dy * .97) / .062) ** 2 < 1
     P = apply(M, P)
     top = np.arange(len(F)) < nt
     m.raw(P, F[top & ~k], "cushion_pink", True, uv)
     m.raw(P, F[top & k], "pillow_cream", True, uv)
     m.raw(P, F[~top], "cushion_pink", True, uv)
+    seam(m, trace([ell(a) for a in np.linspace(0, 6.283, 90)], uv, P, F, slice(0, nt), .0014), .0042, "pillow_cream", 6, True)
     seam(m, trace([(x, y) for x, y in inner], uv, P, F, slice(0, nt), .0005), .0011, "cushion_pink", 4, True)
 
 

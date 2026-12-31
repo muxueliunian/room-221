@@ -22,7 +22,7 @@ def left_row(L):
     soft.mattress(m, x0, x1, L.b1 - .06, L.b2 + .07, zt - .04, .06, "grey_cloth", 2)
     bed2 = [box((L.x0, L.b2), (L.fw - .065, L.b1), zt + .018), ("box", (L.fw - .06, L.b2, zt - .1), (L.fw, L.b1, b["guard_top"]))]
     soft.duvet(m, "loft_duvet", at((x0 + x1) / 2, L.b1 - .82, zt + .06), (1.35, 1.7), bed2, "duvet", seed=8, squeeze=(.58, .62))
-    soft.garment(m, "loft_sweater", at((x0 + x1) / 2 - .08, L.b2 + .46, zt + .10) @ rot("Z", 65), bed2, "sweater", fold_fn=soft.crumple_b, frames=50, scale=.92)
+    soft.blanket(m, "loft_throw", ((x0 + x1) / 2 - .06, L.b2 + .48, zt + .05), (1.15, 1.0), (.62, .56), bed2, "sweater", 12, h=.021, waves=(2.1, 1.7), th=.011, bend=.45, hold=lambda a, b: abs(a) < .05 and abs(b) < .05)
     m.done()
     # 下铺
     m = Mesh("Bedding_Left_Lower")
@@ -115,7 +115,7 @@ def right_row(L):
     z = b["upper_rail_bottom"]
     m = Mesh("Towel_Striped", (f + .02, L.b1 + .82, z), dict(kind="towel", label="毛巾"))
     ys = L.b1 + 1.00
-    soft.towel_hang(m, "towel_stripes", at(f - .012, ys, z - .035) @ rot("Z", -90), .62, 1.0, "stripes", (.10, .76), wind=.010, bend=.8, frames=34)
+    soft.towel_hang(m, "towel_stripes", at(f - .012, ys, z - .035) @ rot("Z", -90), .62, .93, "stripes", (.10, .76), wind=.010, bend=.8, frames=34)
     for q in (.10, .76):
         soft.clip(m, at(f - .012, ys - .62 * q, z - .030) @ rot("Z", 90), "towel_blue" if q < .5 else "white")
     soft.hanger(m, at(f - .008, ys - .62 * .43, z - .085) @ rot("Z", 90), .42, "alu")
