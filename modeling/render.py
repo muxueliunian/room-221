@@ -35,6 +35,7 @@ else:
     bpy.ops.wm.save_as_mainfile(filepath=blend)
 if not a.plain:
     stills.fuzz()
+    stills.clear()
 lighting.setup(L, a.mood)
 lighting.hide_backdrop()
 sc = lighting.cycles(a.samples or (1024 if a.mood == "sun" else 256))

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { gunzipSync } from 'three/examples/jsm/libs/fflate.module.js';
+import { CLEAR, clearMaterial } from './clear';
 import type { Detail, Manifest } from './types';
 
 const ATLASES = ['room', 'small', 'wet'] as const;
@@ -166,6 +167,7 @@ export async function loadWorld(renderer: THREE.WebGLRenderer, lite: boolean, pr
   scene.background = new THREE.Color('#c9d6da');
   const objects = new Map<string, THREE.Object3D>();
   const mats = new Map<string, THREE.Material>();
+  const glassy: THREE.ShaderMaterial[] = [];
 
   for (const top of [...gltf.scene.children]) {
     objects.set(top.name, top);
@@ -178,7 +180,7 @@ export async function loadWorld(renderer: THREE.WebGLRenderer, lite: boolean, pr
       let mat = mats.get(id);
       if (!mat) {
         // 瓶子标签的里层夹在标签和瓶身之间，烘不到光；只从瓶子里面看得到，给一个固定的浅色
-        mat = src.name === 'label_back' ? new THREE.MeshBasicMaterial({ color: 0x626c76, side: THREE.BackSide }) : OUTSIDE.has(src.name) ? new THREE.MeshBasicMaterial({ map: src.map ?? src.emissiveMap, toneMapped: false, alphaTest: src.name === 'leaves' ? 0.45 : 0, side: THREE.DoubleSide }) : makeMaterial(src, atlas);
+        mat = CLEAR[src.name] ? clear(src.name) : src.name === 'label_back' ? new THREE.MeshBasicMaterial({ color: 0x626c76, side: THREE.BackSide }) : OUTSIDE.has(src.name) ? new THREE.MeshBasicMaterial({ map: src.map ?? src.emissiveMap, toneMapped: false, alphaTest: src.name === 'leaves' ? 0.45 : 0, side: THREE.DoubleSide }) : makeMaterial(src, atlas);
         mat.name = src.name;
         const map = (mat as THREE.MeshStandardMaterial).map;
         if (map) map.anisotropy = maxAniso;
@@ -187,6 +189,12 @@ export async function loadWorld(renderer: THREE.WebGLRenderer, lite: boolean, pr
       mesh.material = mat;
     });
     scene.add(top);
+  }
+
+  function clear(name: string) {
+    const m = clearMaterial(name, manifest, lite);
+    glassy.push(m);
+    return m;
   }
 
   function makeMaterial(src: THREE.MeshStandardMaterial, atlas?: Atlas | 'none') {
@@ -227,13 +235,17 @@ export async function loadWorld(renderer: THREE.WebGLRenderer, lite: boolean, pr
 
   // 在主房间中央拍一张环境图，用来做地砖、铁架、塑料的反光
   const main = manifest.rooms[0];
-  const target = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType });
+  const target = new THREE.WebGLCubeRenderTarget(lite ? 256 : 512, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
   const cube = new THREE.CubeCamera(0.05, 20, target);
   cube.position.set((main.x0 + main.x1) / 2, 1.5, (main.z0 + main.z1) / 2);
+  for (const m of glassy) m.visible = false;
   cube.update(renderer, scene);
+  for (const m of glassy) {
+    m.visible = true;
+    m.uniforms.env.value = target.texture;
+  }
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromCubemap(target.texture).texture;
-  target.dispose();
   pmrem.dispose();
 
   const upper = [...objects].filter(([n]) => /^(Ceiling|Light_|Fan_|AirCond|Backdrop|Corridor)/.test(n)).map(([, o]) => o);

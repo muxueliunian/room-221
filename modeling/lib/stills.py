@@ -18,6 +18,49 @@ FUZZ = {
 }
 
 
+# 透明塑料和水：(侧面折射的强度, 边缘宽窄, 折射率, 反光折射率)，和网页 src/clear.ts 的做法一致
+CLEAR = {"pet_clear": (.85, 1.5, 1.2, 1.5), "water": (.8, 1.3, 1.33, 1.2), "water_top": (.7, 1.6, 1.33, 1.5), "water_bottle": (.5, 1.8, 1.2, 1.4), "film_clear": (.18, 1.5, 1.05, 1.45)}
+
+
+def clear():
+    """静态图里的透明塑料：正对着看几乎没有颜色，越往边缘折射和反光越强"""
+    for name, (e, p, ior, spec) in CLEAR.items():
+        mat = bpy.data.materials.get(name)
+        if not mat:
+            continue
+        nt = mat.node_tree
+        out = next(n for n in nt.nodes if n.type == "OUTPUT_MATERIAL")
+        old = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED").inputs["Normal"]
+        bump = old.links[0].from_socket if old.is_linked else None
+        new = lambda t, **k: [setattr(n, a, b) for n in [nt.nodes.new("ShaderNode" + t)] for a, b in k.items()] and None or nt.nodes[-1]
+        tr, rf, gl = new("BsdfTransparent"), new("BsdfRefraction"), new("BsdfAnisotropic")
+        rf.inputs["Roughness"].default_value, rf.inputs["IOR"].default_value = 0, ior
+        gl.inputs["Roughness"].default_value = .04
+        lw, pw, mu = new("LayerWeight"), new("Math", operation="POWER"), new("Math", operation="MULTIPLY_ADD")
+        pw.inputs[1].default_value, mu.inputs[1].default_value, mu.inputs[2].default_value = p, e, .03
+        nt.links.new(lw.outputs["Facing"], pw.inputs[0])
+        nt.links.new(pw.outputs[0], mu.inputs[0])
+        fr = new("Fresnel")
+        fr.inputs["IOR"].default_value = spec
+        a, b = new("MixShader"), new("MixShader")
+        for n in (rf, gl, lw, fr):
+            if bump:
+                nt.links.new(bump, n.inputs["Normal"])
+        nt.links.new(mu.outputs[0], a.inputs[0])
+        nt.links.new(tr.outputs[0], a.inputs[1])
+        nt.links.new(rf.outputs[0], a.inputs[2])
+        nt.links.new(fr.outputs[0], b.inputs[0])
+        nt.links.new(a.outputs[0], b.inputs[1])
+        nt.links.new(gl.outputs[0], b.inputs[2])
+        lp, mx, c = new("LightPath"), new("Math", operation="MAXIMUM"), new("MixShader")      # 影子和漫反射光线直接穿过去，不然瓶子里会发黑
+        nt.links.new(lp.outputs["Is Shadow Ray"], mx.inputs[0])
+        nt.links.new(lp.outputs["Is Diffuse Ray"], mx.inputs[1])
+        nt.links.new(mx.outputs[0], c.inputs[0])
+        nt.links.new(b.outputs[0], c.inputs[1])
+        nt.links.new(tr.outputs[0], c.inputs[2])
+        nt.links.new(c.outputs[0], out.inputs["Surface"])
+
+
 def fuzz(limit=260000):
     """在布面上种一层短绒：每根是一个细三角片，颜色取自根部的贴图位置。"""
     for name, (mat, dens, ln, wd, lay) in FUZZ.items():

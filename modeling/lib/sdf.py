@@ -40,7 +40,7 @@ def chaikin(P, n=3, closed=True):
 def shape2(P, p):
     """点 p 到闭合轮廓 P 的带符号距离，里面为负"""
     from scipy.spatial import cKDTree
-    d, _ = cKDTree(dense(P, .0015)).query(p)
+    d, _ = cKDTree(dense(P, .0003)).query(p)          # 点要够密，不然边沿会出现细小的锯齿
     return np.where(inside(np.array(P), p), -d, d)
 
 

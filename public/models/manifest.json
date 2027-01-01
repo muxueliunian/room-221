@@ -2419,13 +2419,13 @@
     1.667
    ]
   },
-  "leather_black": {
-   "n": "n_leather",
+  "pu_soft": {
+   "n": "n_smooth",
    "r": [
-    22.222,
-    22.222
+    5,
+    5
    ],
-   "k": 0.5,
+   "k": 0.3,
    "s": [
     1.25,
     1.25
@@ -2547,23 +2547,6 @@
     5
    ],
    "k": 0.3,
-   "s": [
-    1.25,
-    1.25
-   ],
-   "flat": true,
-   "w": [
-    1.667,
-    1.667
-   ]
-  },
-  "film_clear": {
-   "n": "n_crumple",
-   "r": [
-    9.091,
-    9.091
-   ],
-   "k": 1,
    "s": [
     1.25,
     1.25
@@ -2851,7 +2834,7 @@
    "cloth": true
   }
  },
- "modelBytes": 7625046,
- "modelBytesLite": 5920569,
- "triangles": 805616
+ "modelBytes": 7828234,
+ "modelBytesLite": 6054538,
+ "triangles": 862469
 }

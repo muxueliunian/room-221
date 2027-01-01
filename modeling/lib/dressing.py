@@ -327,8 +327,9 @@ def middle(L):
     def over(W):
         """从椅背外面往上，翻过上沿，再垂到座面上；跟着椅背的弧度弯"""
         q, x_, t = np.clip(-W[:, 1], -.02, 2), -W[:, 0], W[:, 2]
-        x_ = x_ - np.sign(x_) * .052 * np.clip((q - .24) / .10, 0, 1)        # 两条裤腿并拢
-        st, turn, at_ = .001, np.zeros(1400), .335
+        x_ = x_ - np.sign(x_) * .062 * np.clip((q - .24) / .10, 0, 1)        # 两条裤腿并拢
+        x_ = x_ + .022
+        st, turn, at_ = .001, np.zeros(1400), .405
         for deg, r_, run in ((180, .036, .245), (-84, .045, 1)):
             n = max(1, int(abs(math.radians(deg)) * r_ / st))
             turn[int(at_ / st):int(at_ / st) + n] = math.radians(deg) / n
@@ -339,10 +340,10 @@ def middle(L):
         g = np.interp(q, s0, h)
         bow = .190 * (1 - np.sqrt(np.clip(1 - (np.clip(np.abs(x_), 0, .215) / .223) ** 2, 0, 1)))
         t = t + .006 * np.sin(x_ * 29 + q * 6) * np.clip(q * 3, 0, 1)
-        out = np.column_stack([x_ * .96, -.292 + np.interp(q, s0, py) - np.cos(g) * t + bow, .398 + np.interp(q, s0, pz) + np.sin(g) * t])
+        out = np.column_stack([x_ * .96, -.292 + np.interp(q, s0, py) - np.cos(g) * t + bow, .328 + np.interp(q, s0, pz) + np.sin(g) * t])
         return out
 
-    daily.pants(m, "chair_pants", at(x, y, 0) @ rot("Z", a), [S["Chair_1"], ground], "cloth_black", over, 1.10, 54, hold=lambda u, v: -.41 < v < -.35 and abs(u) < .14)
+    daily.pants(m, "chair_pants", at(x, y, 0) @ rot("Z", a), [S["Chair_1"], ground], "cloth_black", over, 1.20, 54, hold=lambda u, v: -.48 < v < -.42 and abs(u) < .14, gap=.006, wrinkle=((.0075, .12, (1, 5.5), .34, .75),), calm=5)
     m.done()
     m = Mesh("Tote_Olive", (x, y, .3), dict(kind="bag", label="布袋"))
     daily.tote(m, at(x + .03, y - .150, .235) @ rot("Z", 4) @ rot("X", 90) @ rot("X", -3))
@@ -389,12 +390,12 @@ def middle(L):
     x, y, a = OFFICE[1][1:4]
     m = Mesh("Backpack_Hung", (x, y, .8), dict(kind="bag", label="双肩包"))
     B = at(x, y, 0) @ rot("Z", a)
-    K = at(.470, -3.17, .345) @ rot("Z", 12) @ rot("Y", 3)          # 前袋朝过道和镜头
-    daily.pack(m, K, .51, .158, .086, straps=False, teeth=False, slump=True)
+    K = at(.475, -3.17, .300) @ rot("Z", 12) @ rot("Y", 3)          # 前袋朝过道和镜头
+    daily.pack(m, K, .60, .162, .090, straps=False, teeth=False, slump=True)
     collide(.28, -3.32, .66, -3.02, 0, 1.0)
     V3 = __import__("mathutils").Vector
     for s_ in (-1, 1):                                   # 肩带挂到靠背上沿
-        a0, a1 = K @ V3((s_ * .055 + .02, .05, .42)), K @ V3((s_ * .05 + .03, .06, .53))
+        a0, a1 = K @ V3((s_ * .050 + .045, .03, .50)), K @ V3((s_ * .048 + .045, .05, .61))
         P = spline([tuple(a0), tuple(a1)] + [tuple(B @ V3(q)) for q in ((-.050 + s_ * .040, -.345, 1.000), (-.030 + s_ * .040, -.315, 1.058), (-.022 + s_ * .042, -.262, 1.064), (-.015 + s_ * .045, -.245, 1.000), (-.010 + s_ * .050, -.250, .900))], 5)
         G = daily.pad_strap(m, P, B.to_3x3().col[0], .056, .012)
         if s_ > 0:                                       # 其中一条镶白边
@@ -456,7 +457,7 @@ def middle(L):
     m = Mesh("Sling_Bag", (lx + .36, L.b1 - .22, dz), dict(kind="bag", label="斜挎包"))
     fx = lx + L.D["loft"]["desk_depth"]
     tail = [(fx - .150, L.b1 - .125, dz + .070), (fx - .085, L.b1 - .085, dz + .046), (fx - .040, L.b1 - .045, dz + .016), (fx - .022, L.b1 - .012, dz - .030), (fx - .018, L.b1 - .004, dz - .110), (fx - .030, L.b1 + .000, dz - .200), (fx - .062, L.b1 + .002, dz - .232), (fx - .092, L.b1 + .000, dz - .190), (fx - .100, L.b1 - .004, dz - .090), (fx - .106, L.b1 - .014, dz - .010), (fx - .150, L.b1 - .060, dz + .022)]
-    daily.sling_bag(m, at(lx + .355, L.b1 - .215, dz + .072) @ rot("Z", 19), tail)
+    daily.sling_bag(m, at(lx + .395, L.b1 - .200, dz + .072) @ rot("Z", 19), tail)
     daily.buckle(m, at(fx - .030, L.b1 + .000, dz - .195) @ rot("X", 90))
     m.lathe([(0, -.030), (.007, -.022), (.009, -.008), (.004, 0), (0, .002)], "bolt", 12, (fx - .062, L.b1 + .002, dz - .262))
     m.tube([(fx - .062, L.b1 + .002, dz - .236), (fx - .062, L.b1 + .002, dz - .262)], .0012, "chrome", 5)

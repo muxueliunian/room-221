@@ -39,7 +39,7 @@ def _field(X, Y, Z):
     o = (d * N[i]).sum(1).reshape(len(x), len(y))
     lean = .030 * np.clip((z - .45) / .28, 0, 1.2) ** 1.5 + .088 * np.clip((.49 - z) / .49, 0, 1.1) ** 1.3
     E = chaikin([(a, b) for a, b in EDGE] + [(-a, b) for a, b in EDGE[-2:0:-1]], 3)
-    h = .002
+    h = .0015
     gs, gz = np.arange(-.62, .62, h), np.arange(-.06, .84, h)
     S2 = shape2(E, np.stack(np.meshgrid(gs, gz, indexing="ij"), -1).reshape(-1, 2)).reshape(len(gs), len(gz))
     D2 = map_coordinates(S2, [np.broadcast_to(((s + .62) / h)[..., None], X.shape), np.broadcast_to((z + .06) / h, X.shape)], order=1, mode="nearest")
@@ -90,11 +90,11 @@ def _field(X, Y, Z):
     web = np.sqrt((p[0] ** 2 + p[1] ** 2) * .7 + p[2] ** 2) - .0165
     f = smin(smin(smin(seat, leg, .034), web, .030), back, .030)
     f = np.maximum(f, z0[..., None] * 0 - Z)                        # 脚底削平
-    return np.maximum(f, np.where(leg < .03, w - .0045, -1)).astype("f4")   # 腿根不顶穿座面
+    return np.maximum(f, w - .0045 - np.maximum(leg - .006, 0) * 1.5).astype("f4")   # 腿根不顶穿座面
 
 
 def chair(m, x, y, deg, name=None):
-    V, F = solid("chair_v3", _field, (-.300, -.340, -.006), (.300, .280, .800), .004, 8400, "8a")
+    V, F = solid("chair_v4", _field, (-.300, -.340, -.006), (.300, .280, .800), .003, 11000, "9b")
     with m.under(at(x, y, 0) @ rot("Z", deg)):
         m.raw(V, F, "chair_blue", True)
         for k in (-.08, 0, .08):                                    # 座面底部加强筋

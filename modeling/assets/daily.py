@@ -175,25 +175,31 @@ def office_chair(m, x, y, deg, headrest=True, turn=18, name=None):
 
 # ---------- 包、衣物 ----------
 def sling_bag(m, M, tail):
-    """黑色皮面斜挎包：鼓身、斜拉链、压线、皮褶；tail 为肩带走过的折线（世界坐标）"""
+    """黑色软面斜挎包：光滑的面料，几道大褶，斜拉链、压线；tail 为肩带走过的折线（世界坐标）"""
     o = curve([(-.225, -.060), (-.215, .070), (-.150, .125), (.02, .118), (.16, .085), (.235, .035), (.232, -.030), (.15, -.085), (-.02, -.118), (-.165, -.112)], 6)
-    P, F, uv, nt = soft.inflate([tuple(p) for p in o], .0115, .215, .060, (), wrinkle=.0050, freq=17, seed=14, lump=1.6)
+    P, F, uv, nt = soft.inflate([tuple(p) for p in o], .0115, .215, .060, (), wrinkle=.0030, freq=5, seed=14, lump=1.1)
     P[:, 2] = np.where(P[:, 2] < 0, P[:, 2] * .66, P[:, 2])
-    P[:, 2] += .006 * np.sin(uv[:, 0] * 44 + 4 * np.sin(uv[:, 1] * 22)) * np.exp(-((uv[:, 0] - .12) / .09) ** 2)
+    P[:, 0] = P[:, 0] * .76 + .035
+    P[:, 2] = np.where(P[:, 2] > 0, P[:, 2] * (1.42 - .9 * np.clip(P[:, 0], -.2, .2)), P[:, 2])        # 左头撑得高，往右收
+    for x0, y0, dx, dy, w_, a_, ln in ((-.10, .035, 1, -.10, .013, .013, .085), (.00, .010, 1, .22, .015, .012, .075), (-.02, -.035, 1, -.30, .012, .010, .060), (.10, -.010, 1, .35, .013, .012, .060), (-.15, -.010, .2, 1, .014, .010, .045), (.09, .045, 1, .05, .010, .008, .070)):      # 几道长褶：一边是棱，一边是沟，中间是光滑的软面
+        l = math.hypot(dx, dy)
+        s_, d_ = ((uv[:, 0] - x0) * dx + (uv[:, 1] - y0) * dy) / l, ((uv[:, 0] - x0) * dy - (uv[:, 1] - y0) * dx) / l
+        d_ = d_ + .012 * np.sin(s_ * 21 + x0 * 40)
+        P[:, 2] += np.where(P[:, 2] > 0, 1, 0) * a_ * (np.exp(-((d_ - w_) / w_) ** 2) * .8 - np.exp(-(d_ / (w_ * .8)) ** 2)) * np.exp(-(s_ / ln) ** 2)
     P = soft.apply(M, P)
-    soft.put(m, P, F, uv, nt, "leather_black")
+    soft.put(m, P, F, uv, nt, "pu_soft")
     T = lambda pts, up=.0015: trace(pts, uv, P, F, slice(0, nt), up)
     nb = soft.edge_count(F, nt)
-    m.tube([tuple(p) for p in P[:nb]], .0028, "leather_black", 6, closed=True)
+    m.tube([tuple(p) for p in P[:nb]], .0028, "pu_soft", 6, closed=True)
     z = [(-.185 + .36 * t, .045 - .055 * t + .020 * math.sin(t * 3)) for t in np.linspace(0, 1, 36)]
-    for dy, r, mt in ((-.008, .0022, "leather_black"), (.008, .0022, "leather_black"), (0, .0026, "zipper")):
+    for dy, r, mt in ((-.008, .0022, "pu_soft"), (.008, .0022, "pu_soft"), (0, .0026, "zipper")):
         soft.seam(m, T([(a, b + dy) for a, b in z]), r, mt, 6)
     for dy in (-.013, .013):
         soft.seam(m, T([(a, b + dy) for a, b in z], .0006), .0006, "dark_grey", 4)
     q = T([z[-1], (z[-1][0] + .030, z[-1][1] - .016)], .006)
     if len(q) == 2:
         m.tube(q, .0034, "zipper", 6)
-    soft.seam(m, T([(.150, y) for y in np.linspace(-.075, .080, 16)]), .0016, "leather_black", 5)
+    soft.seam(m, T([(.150, y) for y in np.linspace(-.075, .080, 16)]), .0016, "pu_soft", 5)
     strap(m, spline(tail, 6), (0, 1, 0), .036, .0030)
 
 
@@ -222,17 +228,17 @@ def tossed(W):
 PANTS = [(-.20, 0), (.20, 0), (.215, -.22), (.235, -.55), (.215, -.99), (.075, -.99), (.050, -.62), (.012, -.27), (-.012, -.27), (-.050, -.62), (-.075, -.99), (-.215, -.99), (-.235, -.55), (-.215, -.22)]
 
 
-def pants(m, key, M, solids, mat, fold, scale=.92, frames=60, hold=None):
+def pants(m, key, M, solids, mat, fold, scale=.92, frames=60, hold=None, gap=.010, wrinkle=((.0068, .105, (1, 2.0), .11, .65), (.0032, .042, (1.5, 1), .16, .50)), calm=1):
     """长裤：裤腰、裤袢、扣子、门襟、斜插袋、后袋、内外侧缝、双明线裤脚。fold 把平铺的裤子先叠起来，再落到 solids 上"""
     o = [(a * scale, b * scale) for a, b in PANTS][::-1]
-    V, F, uv, sew, nt = two_layer(o, .0135, .010)
+    V, F, uv, sew, nt = two_layer(o, .0135, gap)
     W = soft.apply(M, fold(V.copy()))
     pin = [i for i in range(len(V)) if hold and hold(uv[i, 0], uv[i, 1])]
     P = cached(key, (np.round(W, 4).tobytes(), repr([(s[0], len(s[1]), np.round(np.array(s[1], float), 3).tobytes()) for s in solids]), tuple(pin), frames, "v3"), lambda: dict(V=simulate(W, F, solids, frames, 0, (), pin, 12, .06, .32, self_d=.0035, dist=.004, quality=4)))["V"].astype(float)
     nb = soft.edge_count(F, nt)
-    P = smooth_loop(relax(P, F, 1, .4), nb, 2)
-    P = soft.crease(P, F, uv, .0068, .105, 4, (1, 2.0), .11, .65)
-    P = soft.crease(P, F, uv, .0032, .042, 5, (1.5, 1), .16, .50)
+    P = smooth_loop(relax(P, F, calm, .4), nb, 2 + calm)
+    for i, (amp, size, st, sh, keep) in enumerate(wrinkle):
+        P = soft.crease(P, F, uv, amp, size, 4 + i, st, sh, keep)
     soft.put(m, P, F, uv, nt, mat)
     S = lambda x, y: (x * scale, y * scale)
     for sl in (slice(0, nt), slice(nt, None)):
@@ -259,9 +265,14 @@ def pants(m, key, M, solids, mat, fold, scale=.92, frames=60, hold=None):
         soft.seam(m, T(line(S(0, -.040), S(0, -.262), 26)), .0015, mat, 5)
         if front:
             soft.seam(m, T([S(.030, -.042 - .13 * k) if k < .8 else S(.030 - (k - .8) * .15, -.146 - (k - .8) * .12) for k in np.linspace(0, 1, 18)]), .0008, mat, 4)
-            b = T([S(.004, -.021)], .0030)
-            if len(b):
-                m.lathe([(0, -.0014), (.0070, -.0014), (.0080, 0), (.0070, .0016), (.0055, .0010), (0, .0010)], "grey_leg", 16, tuple(b[0]))
+            b = [T([S(.004 + a, -.021 + c)], .0012) for a, c in ((0, 0), (.012, 0), (0, .012))]
+            if all(len(q) for q in b):                       # 扣子，朝向跟着布面
+                p0, p1, p2 = (np.array(q[0]) for q in b)
+                nn = np.cross(p1 - p0, p2 - p0)
+                nn = nn if nn.dot(p0 - np.array(trace([S(.004, -.021)], uv, P, F, slice(nt, None), .0012)[0])) > 0 else -nn
+                V3 = __import__("mathutils").Vector
+                with m.under(at(*p0) @ V3(nn).to_track_quat("Z", "Y").to_matrix().to_4x4()):
+                    m.lathe([(0, -.0014), (.0090, -.0014), (.0100, .0006), (.0088, .0026), (.0066, .0018), (0, .0018)], "chrome", 20)
 
 
 def folded_cloth(m, M, ln=.44, w=.125, mat="white_cloth", seed=3):
@@ -318,7 +329,7 @@ def tote(m, M, w=.40, h=.42):
 def bagged_bowl(m, M, r=.084, h=.059):
     """外卖圆纸碗（红底国潮贴图、卷边碗沿、内凹圈足、竖向纸缝），外面套一只透明塑料袋，袋口朝左歪着收成一个尖"""
     n = 64
-    lo = r * .86                                       # 底部略收
+    lo = r * .955                                      # 圆纸桶：只收一点点底
     with m.under(M):
         V, F, U = [], [], []
         for i in range(n + 1):
@@ -348,186 +359,127 @@ def bagged_bowl(m, M, r=.084, h=.059):
         for k in range(9):
             a, q = rng.uniform(0, 6.28), rl * rng.uniform(.2, .8)
             m.lathe([(0, .0009), (rng.uniform(.002, .005), .0005)], "chili", 10, (q * math.cos(a), q * math.sin(a), lv + .0004))
-        # ---- 塑料袋：贴着碗壁，从碗沿往上鼓，再收到偏一边的尖顶
-        top = np.array((-.046, .006, h + .146))
-        creases = [(.35, 1.0, .10), (1.05, .8, -.12), (1.75, .55, .08), (2.6, .9, .16), (3.5, .7, -.10), (4.25, 1.0, .12), (4.8, .6, -.06), (5.65, .85, .10)]
-
-        def film(u, v):
-            a = 2 * math.pi * u
-            if v < .16:                                # 碗底到碗沿：绷紧
-                t = v / .16
-                q = np.interp(t, [0, .12, 1], [lo * .80, lo + .0016, r + .0042])
-                z = np.interp(t, [0, .12, 1], [.0004, .0016, h])
-                k = .25 * t
-                c = (0.0, 0.0)
-            else:
-                t = (v - .16) / .84
-                q = (r + .0042) * float(np.interp(t, [0, .12, .30, .50, .68, .82, .92, 1], [1, 1.03, 1.03, .92, .68, .40, .18, .04]))
-                z = h + (top[2] - h) * float(np.interp(t, [0, .12, .30, .50, .68, .82, .92, 1], [0, .125, .345, .585, .775, .895, .955, 1]))
-                k = min(1, t * 2.4 + .25)
-                c = top[:2] * t ** 1.5
-            w = 0.0
-            for a0, amp, tw in creases:                # 从尖顶放射下来的硬折痕
-                d = (a - a0 - tw * (1 - v) * 2 + math.pi) % (2 * math.pi) - math.pi
-                s_ = q * d
-                w += amp * (.0105 * math.exp(-abs(s_) / .0070) - .0050 * math.exp(-(s_ / .020) ** 2))
-            g = [a0 + tw * (1 - v) * 2 for a0, _, tw in creases]      # 折痕之间绷成平面，横截面像多边形
-            g = sorted(x % (2 * math.pi) for x in g)
-            g = [g[-1] - 2 * math.pi] + g + [g[0] + 2 * math.pi]
-            for g0, g1 in zip(g, g[1:]):
-                if g0 <= a <= g1:
-                    hf = min((g1 - g0) / 2, 1.0)
-                    fl = math.cos(hf) / math.cos((a - (g0 + g1) / 2) / ((g1 - g0) / 2) * hf)
-                    q *= 1 + (fl - 1) * k * (.62 if v > .16 else .12) + k * .02
-                    break
-            q = q + w * k * min(1, q / .030) + .0035 * k * math.sin(a * 3 + v * 7)
-            return q * math.cos(a) + c[0], q * math.sin(a) + c[1], z
-
-        nu, nv = 128, 34
-        vs = np.r_[np.linspace(0, .16, 6)[:-1], np.linspace(.16, 1, nv - 5)]
-        G = np.array([[film(i / nu, v) for i in range(nu + 1)] for v in vs])
-        P = G[:, :-1].reshape(-1, 3)
-        F = np.array([t for j in range(len(vs) - 1) for i in range(nu) for p, q in [(j * nu + i, j * nu + (i + 1) % nu)] for t in ((p, q, q + nu), (p, q + nu, p + nu))])
-        uv = np.array([(i / nu * 2 * math.pi * r, v * .24) for v in vs for i in range(nu)])
-        P = soft.crease(P, F, uv, .0065, .050, 12, (1, 2.2), .10, .75, np.clip((uv[:, 1] / .24 - .2) * 5, 0, 1))
+        # ---- 塑料袋：碗坐在袋子里，袋口在偏左上方打了个结。先摆成松垮的口袋，再用布料模拟让它自己塌下来
+        P, F, uv = bowl_bag(r, lo, h)
         m.raw(P, F, "film_clear", True, uv)
-        for S, Q in glints(film, np.random.default_rng(6), 24):
-            m.add(S, Q, "film_glint", True)
-        for a0, amp, tw in creases:                    # 折痕上发白的亮线
-            for off, w0, v0, v1 in ((0, .0013, .24, .985), (.10, .0006, .36, .93)):
-                L = [np.array(film((a0 + off * tw * 6 + tw * (1 - v) * 2) / (2 * math.pi) % 1, v)) for v in np.linspace(v0, v1, 16)]
-                ax = np.array((top[0], top[1], 0)) * .5
-                L = [p + (p - ax) * (1, 1, 0) / (np.linalg.norm((p - ax)[:2]) + 1e-6) * .0012 for p in L]
-                W = [w0 * amp * (.35 + .65 * math.sin(math.pi * k / 15)) * (.6 + .4 * math.sin(k * 2.3 + a0 * 5)) for k in range(16)]
-                S = []
-                for k, p in enumerate(L):
-                    t = L[min(k + 1, 15)] - L[max(k - 1, 0)]
-                    s_ = np.cross(t, (p - ax) * (1, 1, 0))
-                    s_ /= np.linalg.norm(s_) + 1e-9
-                    S += [p - s_ * W[k], p + s_ * W[k]]
-                m.add([tuple(p) for p in S], [(2 * k, 2 * k + 1, 2 * k + 3, 2 * k + 2) for k in range(15)], "film_glint", True)
+        k = P[np.argmax(P[:, 2])]                      # 袋口拧成一小撮
+        rng = np.random.default_rng(4)
+        for i in range(5):
+            a = i * 1.3 + .4
+            e = k + (.013 * math.cos(a) - .004, .013 * math.sin(a), .012 + .006 * rng.uniform(-1, 1))
+            m.sheet(lambda u, v, a=a, e=e: tuple(k * (1 - v) + e * v + np.array((-math.sin(a), math.cos(a), .25 * math.sin(u * 7 + i))) * (u - .5) * (.004 + .014 * v)), 5, 3, "film_clear", 0)
 
 
-def glints(film, rng, n):
-    """薄塑料上零碎的短折痕，反着白光"""
-    for _ in range(n):
-        u, v, du, dv = rng.uniform(0, 1), rng.uniform(.20, .70), rng.uniform(-.045, .045), rng.uniform(.08, .24)
-        P = [np.array(film((u + du * (k / 6) ** 1.4) % 1, v + dv * k / 6)) for k in range(7)]
-        w = rng.uniform(.0002, .0006)
-        S = []
-        for k, p in enumerate(P):
-            t = P[min(k + 1, 6)] - P[max(k - 1, 0)]
-            o = p * (1, 1, 0)
-            o = o / (np.linalg.norm(o) + 1e-6)
-            s = np.cross(t, o)
-            s = s / (np.linalg.norm(s) + 1e-9) * w * math.sin(math.pi * (k + .3) / 6.6)
-            S += [p + o * .0016 - s, p + o * .0016 + s]
-        yield [tuple(p) for p in S], [(2 * k, 2 * k + 1, 2 * k + 3, 2 * k + 2) for k in range(6)]
+def bowl_bag(r, lo, h):
+    """套在碗外面的薄塑料袋：碗壁处贴紧，碗沿以上松，结吊着往一边歪，中间往下塌出大褶"""
+    n, nv = 112, 46
+    top = np.array((-.040, .010, h + .128))
+    rng = np.random.default_rng(21)
+    ph = rng.uniform(0, 6.28, 12)
+    G = []
+    for j in range(nv + 1):
+        v = j / nv
+        for i in range(n):
+            a = 2 * math.pi * i / n
+            if v < .18:                                # 碗底到碗沿
+                t = v / .18
+                q, z, c = np.interp(t, [0, .10, 1], [lo * .9, lo + .0030, r + .0062]), np.interp(t, [0, .10, 1], [.0006, .0016, h + .002]), (0, 0)
+                q += .0030 * t * abs(math.sin(a * 9 + 3 * math.sin(a * 2 + ph[0]) + v * 9)) + .0014 * t * math.sin(a * 23 + ph[1])
+            else:
+                t = (v - .18) / .82
+                q = (r + .0062) * float(np.interp(t, [0, .10, .30, .55, .78, .92, 1], [1, 1.07, 1.13, .99, .64, .27, .05]))
+                z = h + .002 + (top[2] - h) * float(np.interp(t, [0, .10, .30, .55, .78, .92, 1], [0, .115, .38, .68, .885, .965, 1]))
+                c = top[:2] * t ** 1.4
+                e = math.sin(math.pi * min(1, t * 1.15)) if t < .87 else .25
+                q *= 1 + e * (.055 * math.sin(a * 7 + ph[2] + 1.4 * math.sin(a * 2 + ph[3])) + .030 * math.sin(a * 13 + ph[4] + 3 * t))
+            G.append((q * math.cos(a) + c[0], q * math.sin(a) + c[1], z))
+    P = np.array(G)
+    F = np.array([t for j in range(nv) for i in range(n) for p, q in [(j * n + i, j * n + (i + 1) % n)] for t in ((p, q, q + n), (p, q + n, p + n))])
+    uv = np.array([(i / n * 2 * math.pi * r, j / nv * .26) for j in range(nv + 1) for i in range(n)])
+    k = 48                                             # 碗：碰撞用的实心网格
+    Q = [(lo, 0), (r + .0015, h), (r + .0025, h + .003), (r - .002, h + .003), (r * .97, h * .55)]
+    SV = [(0, 0, 0)] + [(a * math.cos(2 * math.pi * i / k), a * math.sin(2 * math.pi * i / k), z) for a, z in Q for i in range(k)] + [(0, 0, h * .55)]
+    SF = [(0, 1 + (i + 1) % k, 1 + i) for i in range(k)] + [f for j in range(len(Q) - 1) for i in range(k) for a, b in [(1 + j * k + i, 1 + j * k + (i + 1) % k)] for f in ((a, b, b + k), (a, b + k, a + k))] + [(len(SV) - 1, 1 + (len(Q) - 1) * k + i, 1 + (len(Q) - 1) * k + (i + 1) % k) for i in range(k)]
+    pin = [i for i in range(len(P)) if i < 7 * n or i >= (nv - 2) * n]
+    V = cached("bowl_bag", (np.round(P, 4).tobytes(), "b5"), lambda: dict(V=simulate(P * 4, F, [("mesh", np.round(np.array(SV) * 4, 4), SF)], 24, 0, (), pin, 9, .4, .10, self_d=.005, dist=.005, quality=6, gravity=.45) / 4))["V"].astype(float)
+    return relax(V, F, 1, .25), F, uv
 
 
 def water_bottle(m, M, cap="cap_blue", label="label_blue", level=.47, h=.216, r=.0328):
-    """550 毫升矿泉水：矮胖瓶身，圆顶肩，腰上几圈凹筋，多瓣瓶底，矮瓶盖。标签条码在局部 -y"""
+    """550 毫升矿泉水：矮胖瓶身，圆顶肩，腰上几圈凹筋，七瓣瓶底，矮瓶盖。反光和折射都靠形体和材质，不画线。标签条码在局部 -y"""
     z0 = h * .862                                      # 瓶口支撑环
-    G_ = [(.130, .045), (.163, .045), (.196, .040), (.462, .050), (.494, .050), (.526, .045)]
-    zs = np.r_[np.linspace(.004, .026, 6), np.linspace(.030, h * .205, 13), (h * .225, h * .33, h * .435), np.linspace(h * .447, h * .55, 17), np.linspace(h * .57, z0 - .002, 13)]
+    grooves = [(.172, .060, .0085), (.204, .060, .0085), (.462, .050, .0075), (.492, .055, .0085), (.524, .055, .0085), (.556, .045, .0085)]
+    zs = np.unique(np.r_[np.linspace(.0, .034, 18), np.linspace(.034, h * .218, 9), np.linspace(h * .222, h * .44, 4), np.linspace(h * .445, h * .58, 34), np.linspace(h * .59, z0 - .002, 16)])
+    n = 84
 
     def prof(z):
         k = z / h
-        if k < .55:
-            q = 1 - sum(d * math.exp(-((k - g) / .0085) ** 2) for g, d in G_)
-            if .215 < k < .445:
+        if k < .58:
+            q = 1 - sum(d * math.exp(-((k - g) / w) ** 2) for g, d, w in grooves)
+            if .220 < k < .442:
                 q = .985
         else:
-            t = (k - .55) / (.862 - .55)
-            q = .375 + (1 - .375) * max(0, 1 - t ** 2.25) ** .62
-        return q * (1 - .10 * max(0, 1 - z / .012) ** 2)
+            t = (k - .58) / (.862 - .58)
+            q = .375 + (1 - .375) * max(0, 1 - t ** 2.2) ** .62
+        return q
+
+    def petal(t, z):
+        """瓶底花瓣：瓣面外鼓，瓣与瓣之间是一道往上收尖的深沟，脚尖着地、沟底抬高"""
+        c = abs(math.cos(3.5 * t))                     # 1 在瓣中间，0 在沟里
+        w = max(0, 1 - z / .036)
+        g = math.exp(-(c / (.10 + .34 * w)) ** 2)
+        foot = max(0, 1 - z / .009) ** 2
+        return 1 - .20 * w ** .7 * g - .13 * foot, .0062 * g * max(0, 1 - z / .016)
+
+    def body(shrink, a, b, mat):
+        Z = [z for z in zs if a <= z < b - .0004] + [b]
+        V = []
+        for z in Z:
+            for i in range(n):
+                t = 2 * math.pi * i / n
+                e, up = petal(t, z)
+                q = r * prof(z) * e - shrink
+                V.append((q * math.cos(t), q * math.sin(t), z + up + shrink * max(0, 1 - z / .02)))
+        F = [(i * n + k, i * n + (k + 1) % n, (i + 1) * n + (k + 1) % n, (i + 1) * n + k) for i in range(len(Z) - 1) for k in range(n)]
+        N = len(V)                                     # 底心往里顶
+        for q, zz in ((.62, .0035), (.34, .0085), (.12, .0118)):
+            for i in range(n):
+                t = 2 * math.pi * i / n
+                g = petal(t, 0)[1]
+                V.append((r * q * math.cos(t), r * q * math.sin(t), zz + g * q * .8 + shrink))
+        V.append((0, 0, .0122 + shrink))
+        R = [0, N, N + n, N + 2 * n]
+        for u, v in zip(R, R[1:]):
+            F += [(v + k, v + (k + 1) % n, u + (k + 1) % n, u + k) for k in range(n)]
+        F += [(len(V) - 1, R[-1] + (k + 1) % n, R[-1] + k) for k in range(n)]
+        m.add(V, F, mat, True)
+        return r * prof(b) - shrink
 
     with m.under(M):
-        n = 60
-
-        def body(shrink, a, b, mat, close=0):
-            Z = [z for z in zs if a <= z <= b]
-            if close:
-                Z.append(b)
-            V = []
-            for z in Z:
-                w = max(0, 1 - z / .024) ** 1.2        # 瓶底七瓣
-                for i in range(n):
-                    t = 2 * math.pi * i / n
-                    q = r * prof(z) * (1 - .115 * w * (.5 + .5 * math.cos(7 * t)) ** .6) - shrink
-                    V.append((q * math.cos(t), q * math.sin(t), z + (.0035 * w * (.5 + .5 * math.cos(7 * t)) if z < .012 else 0)))
-            F = [(i * n + k, i * n + (k + 1) % n, (i + 1) * n + (k + 1) % n, (i + 1) * n + k) for i in range(len(Z) - 1) for k in range(n)]
-            c = len(V)
-            V.append((0, 0, .014 + shrink))
-            F += [(c, (k + 1) % n, k) for k in range(n)]
-            m.add(V, F, mat, True)
-            return r * prof(b) - shrink
-
-        body(0, 0, h, "pet_clear")
+        body(0, 0, z0 - .002, "pet_clear")
         lv = h * level
-        q = body(.0011, .0, lv, "water", 1)
-        m.lathe([(q, lv), (0, lv)], "water_top", 48)
-        m.lathe([(q + .0004, lv - .0002), (q + .0004, lv + .0008)], "pet_line", 48)      # 水面贴着瓶壁的弯月：上亮下暗
-        m.lathe([(q + .0004, lv - .0014), (q + .0004, lv - .0002)], "pet_dark", 48)
-        rng = np.random.default_rng(12)
-
-        def sheen(t0, t1, za, zb, w, mat, off=.0003, k=9):
-            """贴着瓶壁的一道细折光：两头收尖，从 (t0, za) 走到 (t1, zb)，w 是半宽"""
-            S = []
-            for j in range(k):
-                u = j / (k - 1)
-                t, z = t0 + (t1 - t0) * u, za + (zb - za) * u
-                e, q = w * math.sin(math.pi * (.04 + .92 * u)), r * prof(z) + off
-                dt, dz = (t1 - t0) * r, zb - za
-                l = math.hypot(dt, dz)
-                for s_ in (-1, 1):
-                    S.append((q * math.cos(t - s_ * e * dz / l / q), q * math.sin(t - s_ * e * dz / l / q), z + s_ * e * dt / l))
-            m.add(S, [(2 * j, 2 * j + 1, 2 * j + 3, 2 * j + 2) for j in range(k - 1)], mat, True)
-
-        for g, d in G_:                                # 凹筋：水和瓶壁把背景折成一段段亮线、暗线，粗细长短都不一样
-            for mat, n_, dz in (("pet_line", 7, .0008), ("pet_dark", 6, -.0011)):
-                t = rng.uniform(0, 6.28)
-                for _ in range(n_):
-                    L_ = rng.uniform(.35, 1.25)
-                    z = g * h + dz + rng.uniform(-.0004, .0004)
-                    sheen(t, t + L_, z, z + rng.uniform(-.0006, .0006), rng.uniform(.0003, .0009), mat, .0004, 10)
-                    t += L_ + rng.uniform(.05, .5)
-        for t, w, a_, b_, mat in ((-2.35, .0011, .565, .80, "film_glint"), (-2.22, .0007, .58, .78, "pet_dark"), (-2.05, .0004, .60, .83, "film_glint"), (-.75, .0007, .57, .77, "film_glint"), (-.62, .0009, .56, .80, "pet_dark"),
-                                  (.6, .0010, .58, .80, "film_glint"), (.9, .0007, .57, .79, "pet_dark"), (2.0, .0008, .57, .79, "film_glint"), (2.5, .0010, .56, .81, "pet_dark"), (-1.5, .0005, .70, .84, "pet_line")):   # 圆肩上的竖向高光和暗边
-            sheen(t, t + .05, a_ * h, b_ * h, w, mat, k=12)
-        for _ in range(34):                            # 内壁挂着的小水珠
-            t, z = rng.uniform(0, 6.28), rng.uniform(.50, .82) * h
-            q, e = r * prof(z) - .0004, rng.uniform(.0003, .0007)
-            c_ = np.array((q * math.cos(t), q * math.sin(t), z))
-            u_ = np.array((-math.sin(t), math.cos(t), 0)) * e
-            m.add([tuple(c_ + u_ * math.cos(g) + np.array((0, 0, e * 1.3)) * math.sin(g)) for g in np.linspace(0, 6.28, 7)[:-1]], [tuple(range(6))], "film_glint")
-        for i in range(150):                           # 瓶底一圈厚料，碎碎地闪：亮的、暗的短弧挤在一起
-            t, z = 2 * math.pi * (i + rng.uniform(-.5, .5)) / 150, rng.uniform(.004, .026)
-            w_ = max(0, 1 - z / .024) ** 1.2
-            off = -r * prof(z) * .115 * w_ * (.5 + .5 * math.cos(7 * t)) ** .6 + .0003
-            sheen(t, t + rng.uniform(.05, .16), z, z + rng.uniform(-.0022, .0022), rng.uniform(.0003, .0010), ("film_glint", "pet_dark", "pet_line")[i % 3], off, 5)
-        for k in range(7):                             # 瓶底瓣间的折光
-            t = 2 * math.pi * (k + .5) / 7
-            m.tube([(r * .60 * math.cos(t), r * .60 * math.sin(t), .0045), (r * .93 * math.cos(t), r * .93 * math.sin(t), .0065), (r * .99 * math.cos(t), r * .99 * math.sin(t), .020)], .0006, "pet_dark" if k % 2 else "film_glint", 4)
+        q = body(.0009, 0, lv, "water")
+        m.lathe([(q + .0006, lv + .0013), (q - .0004, lv + .0005), (q - .0022, lv), (q * .5, lv), (0, lv)], "water_top", n)      # 水面，贴壁处往上爬一点
         # 瓶口：螺纹段和支撑环
         c = r * .375
-        m.lathe([(c, z0 - .003), (c, z0 + .001), (c + .0040, z0 + .0015), (c + .0040, z0 + .0030), (c, z0 + .0036), (c, z0 + .010)], "pet_clear", 40)
+        m.lathe([(c, z0 - .003), (c, z0 + .001), (c + .0040, z0 + .0015), (c + .0044, z0 + .0022), (c + .0040, z0 + .0030), (c, z0 + .0036), (c, z0 + .010)], "pet_clear", 48)
         if label:
             V, F, U = [], [], []
-            for i in range(n + 1):
-                t = 2 * math.pi * i / n - math.pi / 2
+            for i in range(61):
+                t = 2 * math.pi * i / 60 - math.pi / 2
                 for z in (h * .222, h * .437):
                     V.append((r * 1.010 * math.cos(t), r * 1.010 * math.sin(t), z))
-            for i in range(n):
+            for i in range(60):
                 F.append((2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1))
-                U.append([(i / n, 0), ((i + 1) / n, 0), ((i + 1) / n, 1), (i / n, 1)])
+                U.append([(i / 60, 0), ((i + 1) / 60, 0), ((i + 1) / 60, 1), (i / 60, 1)])
             m.add(V, F, label, True, U)
             m.lathe([(r * 1.001, h * .224), (r * 1.001, h * .435)], "label_back", 60)      # 标签背面是发白的，隔着水看得到
         # 瓶盖：矮，侧面细竖纹，下面一圈防盗环
         c, z1 = .0156, z0 + .0036
-        m.lathe([(c - .0004, z1), (c + .0004, z1 + .0003), (c + .0004, z1 + .0030), (c - .0004, z1 + .0033)], cap, 48)
-        k_ = 96
-        V = [(q * (1 - (.018 if i % 2 and 0 < j < 3 else 0)) * math.cos(2 * math.pi * i / k_), q * (1 - (.018 if i % 2 and 0 < j < 3 else 0)) * math.sin(2 * math.pi * i / k_), z1 + z) for j, (q, z) in enumerate(((c - .0006, .0036), (c, .0044), (c, .0128), (c - .0003, .0142), (c - .0018, .0154))) for i in range(k_)]
+        m.lathe([(c - .0010, z1), (c + .0005, z1 + .0004), (c + .0005, z1 + .0028), (c - .0008, z1 + .0033)], cap, 48)
+        k_ = 120
+        rib = lambda i, j: 1 - (.030 if i % 4 in (2, 3) and 0 < j < 3 else 0)
+        V = [(q * rib(i, j) * math.cos(2 * math.pi * i / k_), q * rib(i, j) * math.sin(2 * math.pi * i / k_), z1 + z) for j, (q, z) in enumerate(((c - .0006, .0036), (c, .0044), (c, .0128), (c - .0003, .0142), (c - .0018, .0154))) for i in range(k_)]
         m.add(V, [(j * k_ + i, j * k_ + (i + 1) % k_, (j + 1) * k_ + (i + 1) % k_, (j + 1) * k_ + i) for j in range(4) for i in range(k_)], cap, True)
         m.lathe([(c - .0018, z1 + .0154), (c - .0030, z1 + .0156), (0, z1 + .0153)], cap, 48)
 
@@ -755,7 +707,7 @@ def pack(m, M, h=.45, w=.150, d=.078, accent=None, seed=2, straps=True, teeth=Tr
     per = 2 * (w + d) * 1.9
     uv = np.array([(i / n * per, z) for z in zs for i in range(n)])
     low = np.clip(1.25 - uv[:, 1] / h * 1.1, .15, 1)
-    V = soft.crease(V, F, uv, .0036, .115, seed, (1.7, 1), .13, .50, low)
+    V = soft.crease(V, F, uv, .0016 if slump else .0036, .115, seed, (1.7, 1), .13, .50, low)
     V = soft.crease(V, F, uv, .0014, .045, seed + 1, (1.3, 1), .16, .35, low)
     i0 = len(m.v)
     with m.under(M):
@@ -765,7 +717,8 @@ def pack(m, M, h=.45, w=.150, d=.078, accent=None, seed=2, straps=True, teeth=Tr
         # 前后裁片的包边
         for a0 in (.80, -.80):
             R = [np.array(skin(a0, z, 1.006)) for z in np.linspace(.012, h - .010, 40)]
-            Q = [np.array(skin(math.pi - a0, z, 1.006)) for z in np.linspace(h - .010, .012, 40)]
+            Q = [np.array(skin(math.copysign(math.pi, a0) - a0, z, 1.006)) for z in np.linspace(h - .010, .012, 40)]
+            R += [np.array(skin(a_, h - .008, 1.006)) for a_ in np.linspace(a0, math.copysign(math.pi, a0) - a0, 15)[1:-1]]
             m.tube([tuple(p) for p in R + Q], .0026, "webbing", 6)
         # 两道大拉链：从侧面绕过包顶
         for y0, zb, pl in ((-d * .42, .150, .30), (d * .22, .205, .24)):
@@ -776,11 +729,12 @@ def pack(m, M, h=.45, w=.150, d=.078, accent=None, seed=2, straps=True, teeth=Tr
             zipper(m, spline(up + top + [(-p[0], p[1], p[2]) for p in up[::-1]], 1), (0, 1, 0), .016, teeth, pl)
         # 前袋
         o = [(x, z) for x, z in rrect(.215, .205, .050, 5)]
-        G = [((p[0]) * k, -d * (1.02 + .0) - t, .130 + p[1] * k) for k, t in ((1.0, -.014), (1.0, .012), (.965, .022), (.88, .027), (.55, .030), (.0, .0301)) for p in o]
+        G = [((p[0]) * k, -d * (1.02 + .0) - t, .130 + p[1] * k) for k, t in ((1.0, -.014), (1.0, .012), (.965, .022), (.88, .0268), (.72, .0290), (.52, .0300)) for p in o]
         k = len(o)
         FF = np.array([t for r in range(5) for i in range(k) for a, b in [(r * k + i, r * k + (i + 1) % k)] for t in ((a, a + k, b + k), (a, b + k, b))])
         G = np.array(G)
         m.raw(G, FF, "pack", True, np.column_stack([G[:, 0], G[:, 2]]))
+        m.add([tuple(p) for p in G[-k:]], [tuple(range(k))[::-1]], "pack")
         m.tube([(p[0] * .985, -d * 1.02 - .0175, .130 + p[1] * .985) for p in o], .0022, "webbing", 6, closed=True)
         arc_ = [(-.088, .118)] + [(-.088 + .0, .165)] + [(.088 * math.cos(t), .176 + .040 * math.sin(t)) for t in np.linspace(math.pi, 0, 15)] + [(.088, .165), (.088, .118)]
         zipper(m, [(x, -d * 1.02 - .0312, z) for x, z in arc_], (.3, 0, 1), .012, teeth, .12)
@@ -814,36 +768,43 @@ def pack(m, M, h=.45, w=.150, d=.078, accent=None, seed=2, straps=True, teeth=Tr
             tail = e + np.array((s * .006, .006, -.022))
             strap(m, spline([tuple(tail), tuple(tail + (s * .004, .012, -.04)), tuple(tail + (s * .012, .010, -.095))], 4), (1, 0, 0), .022, .0018)
         if slump:                                           # 软包：侧面反光拼料、前面一条金色细绳，然后整只塌下去
-            def side(u, v, off=.0085):
-                z = .085 + .215 * v
-                a = math.pi + .62 - 1.05 * u
-                x_, y_, _ = skin(a, z, 1.0)
+            def side(u, v, off=.0072):
+                z = .105 + .235 * v + .020 * math.sin(u * 3.0 + v * 1.2)
+                W_, D_ = half(z)                            # 按前后方向均匀取点，才能跟着包身的褶走，不会一段架空一段被顶穿
+                y_ = D_ * (-.78 + 1.42 * u * (1 - .30 * math.sin(v * math.pi)) + .10 * math.sin(v * 5))
+                x_ = -W_ * (1 - min(.999, abs(y_ / D_)) ** 4.6) ** (1 / 4.6)
                 k_ = off / math.hypot(x_, y_)
                 return x_ * (1 + k_), y_ * (1 + k_), z
 
-            m.sheet(side, 12, 12, "reflect", .0016, (.12, .21))
+            m.sheet(side, 26, 26, "reflect", .0016, (.12, .21))
             for v0 in (.10, .42, .74):
-                m.sheet(lambda u, v: side(.10 + .72 * u, v0 + .07 * v + .16 * u, .0118), 8, 1, "dark_grey", .0006)
-            m.tube([side(u, v, .0095) for u, v in [(k / 12, 0) for k in range(13)] + [(1, k / 12) for k in range(1, 13)] + [(1 - k / 12, 1) for k in range(1, 13)] + [(0, 1 - k / 12) for k in range(1, 12)]], .0020, "webbing", 6, closed=True)
-            y_ = -d * 1.13
-            for dz, xb in ((0, .052), (.012, .060)):         # 抽绳：两股松松地垂着，两头穿进气眼
-                m.tube(spline([(-.105, y_ + .012, .352 + dz), (-.092, y_ - .006, .330 + dz), (-.050, y_ - .013, .300 + dz), (.004, y_ - .013, .291 + dz), (xb, y_ - .010, .304 + dz), (.086, y_ - .002, .338 + dz), (.094, y_ + .012, .356 + dz)], 5), .0013, "gold", 6)
-            m.tube(spline([(.030, y_ - .013, .296), (.034, y_ - .017, .272), (.028, y_ - .016, .246)], 4), .0014, "gold", 6)
-            m.tube([(.028, y_ - .016, .247), (.027, y_ - .016, .236)], .0030, "gold", 8)
-
+                m.sheet(lambda u, v: side(.10 + .72 * u, v0 + .07 * v + .16 * u, .0094), 26, 3, "dark_grey", .0005)
+            m.tube([side(u, v, .0076) for u, v in [(k / 24, 0) for k in range(25)] + [(1, k / 24) for k in range(1, 25)] + [(1 - k / 24, 1) for k in range(1, 25)] + [(0, 1 - k / 24) for k in range(1, 24)]], .0020, "webbing", 6, closed=True)
             def fall(P):
                 x, y, z = P.T.copy()
                 k = np.clip(z / h, 0, 1.2)
                 t = np.clip((k - .52) / .48, 0, 1.3)
-                x = x * (1 + .11 * np.sin(np.clip(k * 1.5, 0, 1) * math.pi) - .13 * t) + .022 * t ** 2
+                x = x * (1 + .11 * np.sin(np.clip(k * 1.5, 0, 1) * math.pi) - .36 * t) + .048 * t ** 2
                 y = y * (1 + .20 * np.sin(np.clip(k * 1.7, 0, 1) * math.pi) - .10 * t) - .052 * t ** 2
-                w_ = np.clip(k * 4, 0, 1)
-                y = y + w_ * (.0085 * np.sin(z * 31 + x * 17 + 1) + .0060 * np.sin(z * 58 - x * 26))
-                x = x + w_ * (.0060 * np.sin(z * 37 + y * 21) + .0035 * np.sin(z * 71 + 2))
-                z = z - h * .13 * t ** 1.6 * (1 + .45 * np.sin(x * 16 + .8)) - .010 * np.exp(-((k - .62) / .07) ** 2) * np.sin(x * 22)
+                # 自然下垂的褶：几道从上往下、越往下越散的软沟，走线本身保持直
+                w_ = np.clip(k * 3, 0, 1) * np.clip((1.05 - k) * 4, 0, 1)
+                f = np.clip(-y / d, 0, 1)
+                for x0, sl, z0, ln, a_, wd in ((-.085, .22, .33, .15, .019, .020), (.070, -.22, .36, .13, .018, .019), (-.015, .10, .40, .09, .017, .022), (.112, .05, .20, .16, .013, .018), (-.118, -.05, .17, .13, .011, .018), (.030, .30, .30, .06, .010, .014)):
+                    g = np.exp(-((x - x0 - sl * (z - z0)) / wd) ** 2 - ((z - z0) / ln) ** 2)
+                    y = y + w_ * f * a_ * g
+                for y0, sl, z0, ln, a_, wd in ((-.020, .10, .32, .13, .014, .017), (.030, -.12, .24, .15, .011, .018)):
+                    g = np.exp(-((y - y0 - sl * (z - z0)) / wd) ** 2 - ((z - z0) / ln) ** 2)
+                    x = x - w_ * np.sign(x) * np.clip(np.abs(x) / w, 0, 1) ** 2 * a_ * g
+                z = z - h * .11 * t ** 1.6 * (1 + .35 * np.sin(x * 19 + 1.9)) - .010 * np.exp(-((k - .62) / .07) ** 2) * np.sin(x * 22)
                 return np.column_stack([x, y, z])
 
             m.warp(i0, fall)
+            y_ = -d * 1.13                                  # 抽绳：两股松松地垂着，两头穿进气眼。只让控制点跟着布走，绳子才顺
+            cord = lambda P, r_, k_=5: m.tube(spline([tuple(p) for p in fall(np.array(P))], k_), r_, "gold", 6)
+            for dz, xb in ((0, .052), (.012, .060)):
+                cord([(-.105, y_ + .012, .352 + dz), (-.092, y_ - .008, .330 + dz), (-.050, y_ - .016, .300 + dz), (.004, y_ - .017, .291 + dz), (xb, y_ - .013, .304 + dz), (.094, y_ + .010, .350 + dz)], .0013)
+            cord([(.030, y_ - .016, .296), (.034, y_ - .020, .272), (.028, y_ - .019, .246)], .0014)
+            cord([(.028, y_ - .019, .247), (.027, y_ - .019, .236)], .0030, 1)
 
 
 # ---------- 地上和小桌 ----------

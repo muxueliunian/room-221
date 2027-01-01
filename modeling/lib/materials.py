@@ -150,6 +150,7 @@ def table(D):
         quilt_film=((255, 255, 255), .34, 0, "quilt_film", (.62, .62)),
         umbrella_grip=((150, 182, 210), .36, 0, None, None),
         zip_teeth=((31, 32, 35), .45, .2, None, None),
+        pu_soft=((22, 23, 29), .46, 0, None, None),
         leather_black=((30, 31, 36), .34, 0, None, None),
         webbing=((26, 27, 30), .8, 0, None, None),
         net_black=((50, 51, 55), .8, 0, None, None),
@@ -211,7 +212,6 @@ for names, d in {
     "net_black": ("n_net", .030, 1.0),
     "leather_black": ("n_leather", .045, .5),
     "quilt_film": ("n_wrinkle", .34, .55),
-    "film_clear": ("n_crumple", .11, 1.0),
     "bag_red bag_green wrap_blue": ("n_crumple", .15, .9),
     "bottle_deep": ("n_crumple", .10, .6),
     "white_cloth check_pink check_yellow floral_peach umbrella deskmat webbing mat_edge": ("n_weave", .030, .7),
@@ -231,7 +231,7 @@ for n, (t_, s_, k_) in list(DETAIL.items()):
     if t_ in SCAN:
         DETAIL[n] = (t_, SCAN[t_]["size"], round(k_ * SCAN[t_]["strength"], 3))
 SMUDGE = SCAN.get("smudge", {}).get("size", .8)
-PLAIN = {"tube_light", "foliage", "leaves", "screen", "screen_game", "screen_laptop", "led_blue", "glass", "frosted", "dark_glass", "water_bottle", "water", "dust", "gasket", "mirror", "lid_glass", "cola", "film_glint", "pet_clear", "pet_line", "pet_dark", "water_top", "soup", "chili"}
+PLAIN = {"film_clear", "tube_light", "foliage", "leaves", "screen", "screen_game", "screen_laptop", "led_blue", "glass", "frosted", "dark_glass", "water_bottle", "water", "dust", "gasket", "mirror", "lid_glass", "cola", "film_glint", "pet_clear", "pet_line", "pet_dark", "water_top", "soup", "chili"}
 
 EMIT = {"tube_light": 14.0, "screen": 1.6, "screen_game": 2.6, "screen_laptop": 2.2, "led_blue": 3.0, "foliage": .8, "leaves": .8}
 ALPHA = {"glass": .07, "frosted": .97, "water_bottle": .18, "water": .07, "bag_film": .86, "film_clear": .21, "film_glint": .62, "pet_clear": .075, "pet_line": .46, "pet_dark": .36, "water_top": .22, "bottle_deep": .90, "bag_red": .76, "bag_green": .74}
@@ -316,7 +316,7 @@ AGE = {
 KIND = {}
 for k_, names in {
     "steel": "steel steel_tread weld dark_grey rack_black perforated",
-    "plastic": "chair_blue suitcase mint black rubber offwhite green bucket_blue red eva keycap_white keycap_blue keycap_orange keycap_dark sole shoe_white shoe_mesh shoe_air shoe_black led_case eva_crackle leather_black chair_black mint_green suitcase_silver suitcase_plum umbrella_grip zip_teeth quilt_film bag_red bag_green film_clear wrap_blue bottle_deep cap_blue grey_leg fan_dusty fan_wire fan_hub",
+    "plastic": "chair_blue suitcase mint black rubber offwhite green bucket_blue red eva keycap_white keycap_blue keycap_orange keycap_dark sole shoe_white shoe_mesh shoe_air shoe_black led_case eva_crackle leather_black pu_soft chair_black mint_green suitcase_silver suitcase_plum umbrella_grip zip_teeth quilt_film bag_red bag_green film_clear wrap_blue bottle_deep cap_blue grey_leg fan_dusty fan_wire fan_hub",
     "white": "white white_frame cream_frame skirting edge_band",
     "wood": "laminate door_wood light_wood planks bamboo",
     "wall": "wall",
@@ -329,7 +329,7 @@ for k_, names in {
     for n_ in names.split():
         KIND[n_] = k_
 KIND.update({n_: "cloth" for n_ in CLOTH})
-KIND.update({n_: "dark" for n_ in "pack cloth_black charcoal webbing net_black jacket jacket_trim deskmat leather_black chair_black zip_teeth quilt_film white_cloth umbrella bag_red bag_green film_clear".split()})      # 新东西、深色布：不要大块斑驳
+KIND.update({n_: "dark" for n_ in "pu_soft pack cloth_black charcoal webbing net_black jacket jacket_trim deskmat leather_black chair_black zip_teeth quilt_film white_cloth umbrella bag_red bag_green film_clear".split()})      # 新东西、深色布：不要大块斑驳
 SSS = {"chair_blue": .10, "mint": .10, "eva": .25, "green": .12, "bucket_blue": .06, "white": .05, "keycap_white": .08, "cushion_pink": .08, "pillow_cream": .08, "fluff": .15}
 DUST = S(150, 142, 130)
 

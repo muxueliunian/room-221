@@ -25,8 +25,10 @@ for (const f of [raw, join(web, 'manifest.json'), ...['room', 'small', 'wet'].ma
 }
 await Promise.all([MeshoptEncoder.ready, MeshoptSimplifier.ready]);
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder });
+/** 这几样电脑版不减面：透明件的折射、椅子的细圆边全靠形体，减了就有棱角和缺口；手机版只轻轻减 */
+const KEEP = new Set(['pet_clear', 'water', 'water_top', 'film_clear', 'water_bottle', 'cap_blue', 'chair_blue']);
 /** 读原始模型，按误差减面、压缩，写成 file，返回前后面数 */
-async function pack(mm, file) {
+async function pack(mm, file, lite) {
   const doc = await io.read(raw);
   doc.setLogger(new Logger(Logger.Verbosity.ERROR));
   const root = doc.getRoot();
@@ -37,10 +39,12 @@ async function pack(mm, file) {
   for (const mesh of root.listMeshes()) {
     for (const prim of mesh.listPrimitives()) {
       if (prim.getIndices().getCount() < 900) continue;
+      const keep = KEEP.has(prim.getMaterial()?.getName());
+      if (keep && !lite) continue;
       const pos = prim.getAttribute('POSITION');
       const lo = pos.getMin([]);
       const size = Math.max(...pos.getMax([]).map((v, i) => v - lo[i]));
-      simplifyPrimitive(prim, { simplifier: MeshoptSimplifier, ratio: 0.12, error: mm / 1000 / size, lockBorder: false });
+      simplifyPrimitive(prim, { simplifier: MeshoptSimplifier, ratio: 0.12, error: (keep ? mm / 3 : mm) / 1000 / size, lockBorder: false });
     }
   }
   const after = tris();
@@ -69,8 +73,8 @@ async function pack(mm, file) {
 }
 const file = join(web, 'room.bin');
 const lite = join(web, 'room_lite.bin');
-const [before, after] = await pack(mm, file);
-const [, afterLite] = await pack(mmLite, lite);
+const [before, after] = await pack(mm, file, false);
+const [, afterLite] = await pack(mmLite, lite, true);
 
 const manPath = join(web, 'manifest.json');
 const man = JSON.parse(readFileSync(manPath, 'utf8'));

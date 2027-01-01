@@ -263,6 +263,64 @@ def bake_age(j, size):
     return np.clip(bake_emit(j, size, lambda nt: nt.nodes.get("__age") or nt.nodes.new("ShaderNodeEmission"), 24), .15, 3)
 
 
+# 一体注塑的椅子、软包和长裤是一整片连续曲面，光照贴图却要拆成很多块，块与块交界处的明暗差会沿着三角形的边露出锯齿。
+# 这几件把光照先平均到顶点上，再画回贴图，跨过交界也是连续的；同时去掉低采样留下的斑。
+BLEND = ("Chair_", "Pants_Chair", "Backpack_Hung", "Sling_Bag")
+
+
+def blend_seams(j, a, size):
+    me = j.data
+    me.calc_loop_triangles()
+    nl, nt = len(me.loops), len(me.loop_triangles)
+    on = np.empty(len(me.vertices), "f4")
+    me.attributes["blend"].data.foreach_get("value", on)
+    L, V = np.empty(nt * 3, "i4"), np.empty(nt * 3, "i4")
+    me.loop_triangles.foreach_get("loops", L)
+    me.loop_triangles.foreach_get("vertices", V)
+    L, V = L.reshape(-1, 3), V.reshape(-1, 3)
+    k = on[V].min(1) > .5
+    if not k.any():
+        return a
+    L, V = L[k], V[k]
+    uv = np.empty(nl * 2, "f4")
+    me.uv_layers["Lightmap"].data.foreach_get("uv", uv)
+    uv = uv.reshape(-1, 2)[L]
+    co = np.empty(len(me.vertices) * 3, "f4")
+    me.vertices.foreach_get("co", co)
+    co = co.reshape(-1, 3)
+    ar = np.linalg.norm(np.cross(co[V[:, 1]] - co[V[:, 0]], co[V[:, 2]] - co[V[:, 0]]), axis=1)
+    # 位置相同的点算同一个
+    _, same = np.unique(np.round(co * 2e4).astype("i8"), axis=0, return_inverse=True)
+    V = same.ravel()[V]
+    n = V.max() + 1
+    s, w = np.zeros((n, 3)), np.zeros(n)
+    for i in range(3):
+        for b in (.45, .75):                           # 往三角形里面缩一点取样，不碰岛的边缘
+            q = uv[:, i] * b + uv[:, [(i + 1) % 3, (i + 2) % 3]].mean(1) * (1 - b)
+            x, y = np.clip((q[:, 0] * size).astype(int), 0, size - 1), np.clip(((1 - q[:, 1]) * size).astype(int), 0, size - 1)
+            np.add.at(s, V[:, i], a[y, x] * ar[:, None])
+            np.add.at(w, V[:, i], ar)
+    s /= np.maximum(w, 1e-12)[:, None]
+    E = np.unique(np.sort(np.vstack([V[:, [0, 1]], V[:, [1, 2]], V[:, [2, 0]]]), 1), axis=0)
+    for _ in range(3):
+        t, c = np.zeros_like(s), np.zeros(n)
+        for u, v in ((0, 1), (1, 0)):
+            np.add.at(t, E[:, u], s[E[:, v]])
+            np.add.at(c, E[:, u], 1)
+        s = s * .5 + .5 * t / np.maximum(c, 1)[:, None]
+    col = np.zeros((nl, 4), "f4")
+    for i in range(3):
+        col[L[:, i], :3], col[L[:, i], 3] = s[V[:, i]], 1
+    at = me.color_attributes.new("vl", "FLOAT_COLOR", "CORNER")
+    at.data.foreach_set("color", col.ravel())
+    m = me.color_attributes.new("vm", "FLOAT_COLOR", "CORNER")
+    m.data.foreach_set("color", np.repeat(col[:, 3:], 4, 1).ravel())
+    b = bake_emit(j, size, lambda nt: ("vl",), 4)
+    m = bake_emit(j, size, lambda nt: ("vm",), 1)[..., :1] > .5
+    print(f"  {int(k.sum())} 个三角面的光照改成跨接缝连续", flush=True)
+    return np.where(m & (b.sum(2, keepdims=True) > 0), b, a).astype("f4")
+
+
 def bake_atlas(name, obs, size, samples, work, with_age=True, reuse=False):
     t = time.time()
     sc = lighting.cycles(samples)
@@ -274,6 +332,8 @@ def bake_atlas(name, obs, size, samples, work, with_age=True, reuse=False):
     for o in obs:
         c = o.copy()
         c.data = o.data.copy()
+        q = c.data.attributes.new("blend", "FLOAT", "POINT")
+        q.data.foreach_set("value", np.full(len(c.data.vertices), float(o.name.startswith(BLEND)), "f4"))
         sc.collection.objects.link(c)
         copies.append(c)
         o.hide_render = True
@@ -299,11 +359,6 @@ def bake_atlas(name, obs, size, samples, work, with_age=True, reuse=False):
         im.save()
     age = bake_age(j, size) if with_age else None
     ids = bake_ids(j, size)
-    for m in {s.material for s in j.material_slots if s.material}:
-        m.node_tree.nodes.remove(m.node_tree.nodes["__bake"])
-    bpy.data.objects.remove(j)
-    for o in obs:
-        o.hide_render = False
     print(f"  baked {name}: {time.time() - t:.0f}s", flush=True)
     if not reuse:
         denoise(raw, dst, size)
@@ -316,7 +371,14 @@ def bake_atlas(name, obs, size, samples, work, with_age=True, reuse=False):
     if age is not None:                    # 旧化也只在岛内有值，空白处当 1
         age = np.where((ids > 0)[..., None], age, 1)
         r, a = r * age, a * age
-    return clean(r, a, ids)
+    select([j])
+    a = blend_seams(j, clean(r, a, ids), size)
+    for m in {s.material for s in j.material_slots if s.material}:
+        m.node_tree.nodes.remove(m.node_tree.nodes["__bake"])
+    bpy.data.objects.remove(j)
+    for o in obs:
+        o.hide_render = False
+    return a
 
 
 def encode(a, path):

@@ -140,7 +140,7 @@ def cycles(samples):
     c.device, c.samples = pick_device(), samples
     c.use_adaptive_sampling = True
     c.adaptive_threshold = .02
-    c.max_bounces, c.diffuse_bounces, c.glossy_bounces, c.transparent_max_bounces, c.transmission_bounces = 7, 6, 3, 14, 2
+    c.max_bounces, c.diffuse_bounces, c.glossy_bounces, c.transparent_max_bounces, c.transmission_bounces = 12, 6, 4, 20, 10
     c.caustics_reflective = c.caustics_refractive = False
     c.sample_clamp_indirect = 4
     return sc

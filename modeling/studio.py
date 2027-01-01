@@ -11,7 +11,7 @@ sys.path.insert(0, HERE)
 import bpy  # noqa: E402
 import numpy as np  # noqa: E402
 from mathutils import Vector  # noqa: E402
-from lib import geom, layout, lighting, materials, textures  # noqa: E402
+from lib import geom, layout, lighting, materials, stills, textures  # noqa: E402
 
 ap = argparse.ArgumentParser()
 ap.add_argument("names", nargs="+")
@@ -37,6 +37,7 @@ for name in a.names:
     materials.build(L.D, tex)
     geom.TEX_SIZE = materials.TEX
     STUDIO[name](L)
+    stills.clear()
     pts = np.array([tuple(o.matrix_world @ Vector(c)) if False else tuple(Vector(o.location) + Vector(c)) for o in geom.OBJECTS for c in o.bound_box])
     lo, hi = pts.min(0), pts.max(0)
     tris = sum(sum(len(p.vertices) - 2 for p in o.data.polygons) for o in geom.OBJECTS)
