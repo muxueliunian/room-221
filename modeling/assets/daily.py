@@ -467,28 +467,48 @@ def water_bottle(m, M, cap="cap_blue", label="label_blue", level=.47, h=.216, r=
         lv = h * level
         q = body(.0011, .0, lv, "water", 1)
         m.lathe([(q, lv), (0, lv)], "water_top", 48)
-        m.lathe([(q + .0004, lv - .0006), (q + .0004, lv + .0006)], "pet_line", 48)
-        for g, d in G_:                                # 凹筋里的折射亮线、暗线
-            z = g * h
-            q = r * (1 - d) + .0003
-            m.lathe([(q, z - .0009), (q, z + .0003)], "pet_line", 48)
-        for t, w, a_, b_ in ((-2.35, .0009, .565, .80), (-2.05, .0004, .60, .83), (-.75, .0006, .57, .77), (.6, .0008, .58, .80), (2.0, .0007, .57, .79)):   # 圆肩上的竖向高光
-            Z = np.linspace(a_ * h, b_ * h, 12)
+        m.lathe([(q + .0004, lv - .0002), (q + .0004, lv + .0008)], "pet_line", 48)      # 水面贴着瓶壁的弯月：上亮下暗
+        m.lathe([(q + .0004, lv - .0014), (q + .0004, lv - .0002)], "pet_dark", 48)
+        rng = np.random.default_rng(12)
+
+        def sheen(t0, t1, za, zb, w, mat, off=.0003, k=9):
+            """贴着瓶壁的一道细折光：两头收尖，从 (t0, za) 走到 (t1, zb)，w 是半宽"""
             S = []
-            for j, z in enumerate(Z):
-                q, e = r * prof(z) + .0003, w * math.sin(math.pi * (j + .4) / 11.8)
-                S += [((q) * math.cos(t - e / q), q * math.sin(t - e / q), z), (q * math.cos(t + e / q), q * math.sin(t + e / q), z)]
-            m.add(S, [(2 * j, 2 * j + 1, 2 * j + 3, 2 * j + 2) for j in range(11)], "film_glint", True)
-        rng = np.random.default_rng(12)                # 内壁挂着的小水珠
-        for _ in range(30):
+            for j in range(k):
+                u = j / (k - 1)
+                t, z = t0 + (t1 - t0) * u, za + (zb - za) * u
+                e, q = w * math.sin(math.pi * (.04 + .92 * u)), r * prof(z) + off
+                dt, dz = (t1 - t0) * r, zb - za
+                l = math.hypot(dt, dz)
+                for s_ in (-1, 1):
+                    S.append((q * math.cos(t - s_ * e * dz / l / q), q * math.sin(t - s_ * e * dz / l / q), z + s_ * e * dt / l))
+            m.add(S, [(2 * j, 2 * j + 1, 2 * j + 3, 2 * j + 2) for j in range(k - 1)], mat, True)
+
+        for g, d in G_:                                # 凹筋：水和瓶壁把背景折成一段段亮线、暗线，粗细长短都不一样
+            for mat, n_, dz in (("pet_line", 7, .0008), ("pet_dark", 6, -.0011)):
+                t = rng.uniform(0, 6.28)
+                for _ in range(n_):
+                    L_ = rng.uniform(.35, 1.25)
+                    z = g * h + dz + rng.uniform(-.0004, .0004)
+                    sheen(t, t + L_, z, z + rng.uniform(-.0006, .0006), rng.uniform(.0003, .0009), mat, .0004, 10)
+                    t += L_ + rng.uniform(.05, .5)
+        for t, w, a_, b_, mat in ((-2.35, .0011, .565, .80, "film_glint"), (-2.22, .0007, .58, .78, "pet_dark"), (-2.05, .0004, .60, .83, "film_glint"), (-.75, .0007, .57, .77, "film_glint"), (-.62, .0009, .56, .80, "pet_dark"),
+                                  (.6, .0010, .58, .80, "film_glint"), (.9, .0007, .57, .79, "pet_dark"), (2.0, .0008, .57, .79, "film_glint"), (2.5, .0010, .56, .81, "pet_dark"), (-1.5, .0005, .70, .84, "pet_line")):   # 圆肩上的竖向高光和暗边
+            sheen(t, t + .05, a_ * h, b_ * h, w, mat, k=12)
+        for _ in range(34):                            # 内壁挂着的小水珠
             t, z = rng.uniform(0, 6.28), rng.uniform(.50, .82) * h
             q, e = r * prof(z) - .0004, rng.uniform(.0003, .0007)
             c_ = np.array((q * math.cos(t), q * math.sin(t), z))
             u_ = np.array((-math.sin(t), math.cos(t), 0)) * e
-            m.add([tuple(c_ + u_ * math.cos(g) + np.array((0, 0, e * 1.3)) * math.sin(g)) for g in np.linspace(0, 6.28, 7)[:-1]], [tuple(range(6))], "pet_line")
+            m.add([tuple(c_ + u_ * math.cos(g) + np.array((0, 0, e * 1.3)) * math.sin(g)) for g in np.linspace(0, 6.28, 7)[:-1]], [tuple(range(6))], "film_glint")
+        for i in range(150):                           # 瓶底一圈厚料，碎碎地闪：亮的、暗的短弧挤在一起
+            t, z = 2 * math.pi * (i + rng.uniform(-.5, .5)) / 150, rng.uniform(.004, .026)
+            w_ = max(0, 1 - z / .024) ** 1.2
+            off = -r * prof(z) * .115 * w_ * (.5 + .5 * math.cos(7 * t)) ** .6 + .0003
+            sheen(t, t + rng.uniform(.05, .16), z, z + rng.uniform(-.0022, .0022), rng.uniform(.0003, .0010), ("film_glint", "pet_dark", "pet_line")[i % 3], off, 5)
         for k in range(7):                             # 瓶底瓣间的折光
             t = 2 * math.pi * (k + .5) / 7
-            m.tube([(r * .60 * math.cos(t), r * .60 * math.sin(t), .0045), (r * .93 * math.cos(t), r * .93 * math.sin(t), .0065), (r * .99 * math.cos(t), r * .99 * math.sin(t), .020)], .0007, "pet_line", 4)
+            m.tube([(r * .60 * math.cos(t), r * .60 * math.sin(t), .0045), (r * .93 * math.cos(t), r * .93 * math.sin(t), .0065), (r * .99 * math.cos(t), r * .99 * math.sin(t), .020)], .0006, "pet_dark" if k % 2 else "film_glint", 4)
         # 瓶口：螺纹段和支撑环
         c = r * .375
         m.lathe([(c, z0 - .003), (c, z0 + .001), (c + .0040, z0 + .0015), (c + .0040, z0 + .0030), (c, z0 + .0036), (c, z0 + .010)], "pet_clear", 40)
@@ -497,11 +517,12 @@ def water_bottle(m, M, cap="cap_blue", label="label_blue", level=.47, h=.216, r=
             for i in range(n + 1):
                 t = 2 * math.pi * i / n - math.pi / 2
                 for z in (h * .222, h * .437):
-                    V.append((r * 1.004 * math.cos(t), r * 1.004 * math.sin(t), z))
+                    V.append((r * 1.010 * math.cos(t), r * 1.010 * math.sin(t), z))
             for i in range(n):
                 F.append((2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1))
                 U.append([(i / n, 0), ((i + 1) / n, 0), ((i + 1) / n, 1), (i / n, 1)])
             m.add(V, F, label, True, U)
+            m.lathe([(r * 1.001, h * .224), (r * 1.001, h * .435)], "label_back", 60)      # 标签背面是发白的，隔着水看得到
         # 瓶盖：矮，侧面细竖纹，下面一圈防盗环
         c, z1 = .0156, z0 + .0036
         m.lathe([(c - .0004, z1), (c + .0004, z1 + .0003), (c + .0004, z1 + .0030), (c - .0004, z1 + .0033)], cap, 48)

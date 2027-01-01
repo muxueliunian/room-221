@@ -170,6 +170,8 @@ def table(D):
         film_glint=((250, 251, 252), .10, 0, None, None),
         pet_clear=((196, 208, 216), .04, 0, None, None),
         pet_line=((226, 234, 240), .08, 0, None, None),
+        label_back=((196, 210, 226), .5, 0, None, None),
+        pet_dark=((52, 62, 72), .08, 0, None, None),
         water_top=((214, 226, 234), .02, 0, None, None),
         cap_blue=((44, 118, 206), .38, 0, None, None),
         bottle_deep=((22, 44, 176), .16, 0, None, None),
@@ -229,10 +231,10 @@ for n, (t_, s_, k_) in list(DETAIL.items()):
     if t_ in SCAN:
         DETAIL[n] = (t_, SCAN[t_]["size"], round(k_ * SCAN[t_]["strength"], 3))
 SMUDGE = SCAN.get("smudge", {}).get("size", .8)
-PLAIN = {"tube_light", "foliage", "leaves", "screen", "screen_game", "screen_laptop", "led_blue", "glass", "frosted", "dark_glass", "water_bottle", "water", "dust", "gasket", "mirror", "lid_glass", "cola", "film_glint", "pet_clear", "pet_line", "water_top", "soup", "chili"}
+PLAIN = {"tube_light", "foliage", "leaves", "screen", "screen_game", "screen_laptop", "led_blue", "glass", "frosted", "dark_glass", "water_bottle", "water", "dust", "gasket", "mirror", "lid_glass", "cola", "film_glint", "pet_clear", "pet_line", "pet_dark", "water_top", "soup", "chili"}
 
 EMIT = {"tube_light": 14.0, "screen": 1.6, "screen_game": 2.6, "screen_laptop": 2.2, "led_blue": 3.0, "foliage": .8, "leaves": .8}
-ALPHA = {"glass": .07, "frosted": .97, "water_bottle": .18, "water": .15, "bag_film": .86, "film_clear": .21, "film_glint": .62, "pet_clear": .14, "pet_line": .42, "water_top": .30, "bottle_deep": .90, "bag_red": .76, "bag_green": .74}
+ALPHA = {"glass": .07, "frosted": .97, "water_bottle": .18, "water": .07, "bag_film": .86, "film_clear": .21, "film_glint": .62, "pet_clear": .075, "pet_line": .46, "pet_dark": .36, "water_top": .22, "bottle_deep": .90, "bag_red": .76, "bag_green": .74}
 MASK = {"perforated", "leaves"}
 BLEND = {"dust"}
 

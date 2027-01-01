@@ -2642,6 +2642,23 @@
     1.667
    ]
   },
+  "label_back": {
+   "n": "n_smooth",
+   "r": [
+    5,
+    5
+   ],
+   "k": 0.3,
+   "s": [
+    1.25,
+    1.25
+   ],
+   "flat": true,
+   "w": [
+    1.667,
+    1.667
+   ]
+  },
   "cap_blue": {
    "n": "n_smooth",
    "r": [
@@ -2834,7 +2851,7 @@
    "cloth": true
   }
  },
- "modelBytes": 7601672,
- "modelBytesLite": 5912866,
- "triangles": 804728
+ "modelBytes": 7625046,
+ "modelBytesLite": 5920569,
+ "triangles": 805616
 }

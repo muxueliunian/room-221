@@ -177,7 +177,8 @@ export async function loadWorld(renderer: THREE.WebGLRenderer, lite: boolean, pr
       const id = `${src.name}|${atlas}`;
       let mat = mats.get(id);
       if (!mat) {
-        mat = OUTSIDE.has(src.name) ? new THREE.MeshBasicMaterial({ map: src.map ?? src.emissiveMap, toneMapped: false, alphaTest: src.name === 'leaves' ? 0.45 : 0, side: THREE.DoubleSide }) : makeMaterial(src, atlas);
+        // 瓶子标签的里层夹在标签和瓶身之间，烘不到光；只从瓶子里面看得到，给一个固定的浅色
+        mat = src.name === 'label_back' ? new THREE.MeshBasicMaterial({ color: 0x626c76, side: THREE.BackSide }) : OUTSIDE.has(src.name) ? new THREE.MeshBasicMaterial({ map: src.map ?? src.emissiveMap, toneMapped: false, alphaTest: src.name === 'leaves' ? 0.45 : 0, side: THREE.DoubleSide }) : makeMaterial(src, atlas);
         mat.name = src.name;
         const map = (mat as THREE.MeshStandardMaterial).map;
         if (map) map.anisotropy = maxAniso;
