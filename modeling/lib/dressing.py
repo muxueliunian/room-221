@@ -84,8 +84,8 @@ def lower_left(L, x0, x1, box):
     stuff.carton(m, at(L.fw - .37, L.b0 - .32, 0) @ rot("Z", 92), .36, .31, .27, seed=1)
     stuff.carton(m, at(L.fw - .41, L.b0 - .75, 0) @ rot("Z", 86), .37, .33, .22, seed=2)
     m.done()
-    m = Mesh("Wrapper_Blue")
-    daily.wrapper(m, at(L.fw + .075, L.b1 + .135, .021) @ rot("Z", -8))
+    m = Mesh("Bottle_Flat", (L.fw + .09, L.b1 + .135, 0), dict(kind="bottle", label="空瓶子"))      # 踩瘪的蓝色空瓶
+    daily.flat_bottle(m, at(L.fw + .085, L.b1 + .135, 0) @ rot("Z", -8))
     m.done()
 
 
@@ -192,12 +192,12 @@ def right_desk(L, fx, dz):
     daily.desk_mat(m, L, fx + .30, y0 - .12, y0 - .52, dz)
     m.done()
     m = Mesh("Bottles_Right")
-    stuff.bottle(m, fx + .075, L.b1 - .09, dz, "white", None, .215, .031, level=.22)
+    daily.water_bottle(m, at(fx + .075, L.b1 - .09, dz), "white", None, .20)
     # 直筒塑料罐，罐身一道深红箍
     m.lathe([(0, .002), (.036, .002), (.039, .006), (.039, .150), (.0365, .156)], "water_bottle", 32, (fx + .155, L.b1 - .085, dz))
     m.lathe([(.0400, .110), (.0400, .124)], "sweater", 32, (fx + .155, L.b1 - .085, dz))
     m.lathe([(.0385, .150), (.0395, .152), (.0395, .163), (.037, .165), (0, .165)], "alu", 32, (fx + .155, L.b1 - .085, dz))
-    stuff.bottle(m, fx + .165, y0 - .72, dz, "book_blue", "label_blue", .235, .0335, level=.42)
+    daily.water_bottle(m, at(fx + .165, y0 - .72, dz) @ rot("Z", -30))
     m.done()
     m = Mesh("Desk_Items_Right")
     papers(m, at(fx + .10, L.b1 - .13, dz) @ rot("Z", 74), 2, 3)
@@ -250,13 +250,13 @@ def window_side(L, f, w):
     stuff.carton(m, at(f + .22, L.b1 + .50, 0) @ rot("Z", -12), .36, .30, .30, seed=6)
     m.done()
     m = Mesh("Shoes_White", props=dict(kind="shoes", label="鞋"))
-    shoes.pair(m, f - .20, L.b0 - .93, 118, .100, skew=9, bulk=1.25, upper="shoe_white", sole="shoe_white", out="sole", accent="shoe_knit", toe="shoe_white", kind="runner")
+    shoes.pair(m, f - .20, L.b0 - .93, 118, .108, skew=9, **shoes.CHUNKY)
     m.done()
 
 
 def soft_bag(m, M):
     """黑色软布包：瘪着挂在扶手下面，两条提带"""
-    P, F, uv, nt = soft.inflate(soft.rrect_pts(.31, .35, .014), .0135, .046, .07, (), wrinkle=.0020, freq=11, seed=33, lump=.8)
+    P, F, uv, nt = soft.inflate(soft.rrect_pts(.31, .35, .014), .0135, .125, .09, (), wrinkle=.0020, freq=11, seed=33, lump=.8)
     k = .5 - uv[:, 1] / .35
     P[:, 2] = P[:, 2] * (.22 + 1.0 * k) + .007 * np.sin(uv[:, 0] * 19 + 1.6 * np.sin(uv[:, 1] * 8))
     P = soft.crease(P, F, uv, .0055, .105, 21, (1, 2.4), .12, .65)
@@ -268,7 +268,7 @@ def soft_bag(m, M):
         for sl in (slice(0, nt), slice(nt, None)):
             soft.seam(m, soft.trace(soft.line((-.148, y), (.148, y), 24), uv, P, F, sl, .001), .0010, "cloth_black", 4)
     for s in (-1, 1):
-        Q = [tuple(M @ __import__("mathutils").Vector(q)) for q in spline([(-.075, s * .012, .150), (-.070, s * .016, .195), (-.03, s * .010, .235), (.03, s * .010, .235), (.070, s * .016, .195), (.075, s * .012, .150)], 5)]
+        Q = [tuple(M @ __import__("mathutils").Vector(q)) for q in spline([(-.075, s * .012, .150), (-.085, s * .016, .205), (-.095, .05 + s * .010, .330), (-.040, .055 + s * .010, .350), (.000, .05 + s * .010, .330), (.060, s * .016, .205), (.075, s * .012, .150)], 5)]
         daily.strap(m, Q, M.to_3x3().col[1], .022, .0035)
 
 
@@ -300,8 +300,8 @@ def papers(m, M, n, seed):
 
 
 # 名字、位置、朝向（局部 +y 是坐着时的前方），来自 2026-12-31 照片
-CHAIRS = (("Chair_1", -.47, -.40, 180), ("Chair_2", -.64, -3.33, 82), ("Chair_3", .87, -2.87, -37), ("Chair_4", .92, -4.02, -80))
-OFFICE = (("Office_Chair_1", -.70, -3.86, 24, 30), ("Office_Chair_2", .83, -3.36, -127, 8))
+CHAIRS = (("Chair_1", -.47, -.42, -4), ("Chair_2", -.60, -3.24, 60), ("Chair_3", .87, -2.87, -37), ("Chair_4", .92, -4.02, -80))
+OFFICE = (("Office_Chair_1", -.70, -3.86, 24, 30), ("Office_Chair_2", .93, -3.40, -127, 8))
 
 
 def middle(L):
@@ -320,13 +320,32 @@ def middle(L):
     desk_l = ("box", (L.x0, L.b2, dz - .12), (L.x0 + L.D["loft"]["desk_depth"], L.b1 - .03, dz))
     desk_r = ("box", (L.x1 - L.D["loft"]["desk_depth"], L.b2, dz - .12), (L.x1, L.b1 - .03, dz))
 
-    # 阳台门左前：椅背搭着黑外套，下面垂着橄榄绿的布袋
+    # 阳台门左前：椅背朝房间，搭着一条黑长裤，裤腰朝下垂在外面；椅子腿后面是橄榄绿的布袋
     x, y, a = CHAIRS[0][1:]
-    m = Mesh("Jacket_Chair", props=dict(kind="clothes", label="外套"))
-    soft.garment(m, "chair_jacket", at(x, y, 0) @ rot("Z", a) @ at(.01, -.300, .842) @ rot("Z", 4), [S["Chair_1"], ground], "cloth_black", frames=58, p=.10, scale=.98, h=.0155, gap=.012, sd=.004, wrinkle=daily.COTTON, hold=lambda u, v: abs(v - .08) < .035 and abs(u) < .15)
+    m = Mesh("Pants_Chair", props=dict(kind="clothes", label="长裤"))
+
+    def over(W):
+        """从椅背外面往上，翻过上沿，再垂到座面上；跟着椅背的弧度弯"""
+        q, x_, t = np.clip(-W[:, 1], -.02, 2), -W[:, 0], W[:, 2]
+        x_ = x_ - np.sign(x_) * .052 * np.clip((q - .24) / .10, 0, 1)        # 两条裤腿并拢
+        st, turn, at_ = .001, np.zeros(1400), .335
+        for deg, r_, run in ((180, .036, .245), (-84, .045, 1)):
+            n = max(1, int(abs(math.radians(deg)) * r_ / st))
+            turn[int(at_ / st):int(at_ / st) + n] = math.radians(deg) / n
+            at_ += n * st + run
+        h = np.cumsum(turn)
+        s0 = np.arange(1400) * st
+        py, pz = np.cumsum(np.sin(h)) * st, np.cumsum(np.cos(h)) * st
+        g = np.interp(q, s0, h)
+        bow = .190 * (1 - np.sqrt(np.clip(1 - (np.clip(np.abs(x_), 0, .215) / .223) ** 2, 0, 1)))
+        t = t + .006 * np.sin(x_ * 29 + q * 6) * np.clip(q * 3, 0, 1)
+        out = np.column_stack([x_ * .96, -.292 + np.interp(q, s0, py) - np.cos(g) * t + bow, .398 + np.interp(q, s0, pz) + np.sin(g) * t])
+        return out
+
+    daily.pants(m, "chair_pants", at(x, y, 0) @ rot("Z", a), [S["Chair_1"], ground], "cloth_black", over, 1.10, 54, hold=lambda u, v: -.41 < v < -.35 and abs(u) < .14)
     m.done()
     m = Mesh("Tote_Olive", (x, y, .3), dict(kind="bag", label="布袋"))
-    daily.tote(m, at(x + .02, y - .300, .255) @ rot("Z", 4) @ rot("X", 90) @ rot("X", -3))
+    daily.tote(m, at(x + .03, y - .150, .235) @ rot("Z", 4) @ rot("X", 90) @ rot("X", -3))
     m.done()
 
     # 左排：蓝椅上可乐瓶和扁盒，办公椅背搭外套，雨伞挂在扶手上
@@ -357,26 +376,34 @@ def middle(L):
     m.done()
     m = Mesh("Tote_Black", (x, y, .5), dict(kind="bag", label="布袋"))
     with m.under(at(x, y, 0) @ rot("Z", a)):
-        T = at(.285, -.10, .47) @ rot("Z", 82)
+        T = at(.355, -.030, .360) @ rot("Z", 82)
         soft_bag(m, T)
     m.done()
     m = Mesh("Umbrella", (x + .30, y + .12, .55), dict(kind="umbrella", label="雨伞"))
-    daily.umbrella(m, at(x, y, 0) @ rot("Z", a) @ at(.355, .05, .285) @ rot("Y", 22) @ rot("X", -12))
+    V3 = __import__("mathutils").Vector                # 插在黑布袋边上，伞柄朝右上方翘着
+    d = V3((.52, -.26, .82)).normalized()
+    daily.umbrella(m, at(*(V3((-.140, -3.758, .590)) - d * .402)) @ d.to_track_quat("Z", "Y").to_matrix().to_4x4() @ rot("Z", 40))
     m.done()
 
     # 右排：办公椅背上挂双肩包，后面蓝椅放塑料袋和纸袋，近处蓝椅放另一只包
     x, y, a = OFFICE[1][1:4]
     m = Mesh("Backpack_Hung", (x, y, .8), dict(kind="bag", label="双肩包"))
     B = at(x, y, 0) @ rot("Z", a)
-    daily.pack(m, B @ at(.03, -.445, .405) @ rot("Z", 6) @ rot("X", -5), .47, straps=False)
-    collide(x - .47, y - .02, x - .20, y + .42, 0, 1.0)
+    K = at(.470, -3.17, .345) @ rot("Z", 12) @ rot("Y", 3)          # 前袋朝过道和镜头
+    daily.pack(m, K, .51, .158, .086, straps=False, teeth=False, slump=True)
+    collide(.28, -3.32, .66, -3.02, 0, 1.0)
+    V3 = __import__("mathutils").Vector
     for s_ in (-1, 1):                                   # 肩带挂到靠背上沿
-        daily.pad_strap(m, [tuple(B @ __import__("mathutils").Vector(q)) for q in spline([(.03 + s_ * .055, -.395, .800), (.02 + s_ * .070, -.385, .930), (s_ * .078, -.320, 1.050), (s_ * .080, -.262, 1.062), (s_ * .085, -.245, 1.000), (s_ * .090, -.250, .930)], 5)], B.to_3x3().col[0], .058, .012)
+        a0, a1 = K @ V3((s_ * .055 + .02, .05, .42)), K @ V3((s_ * .05 + .03, .06, .53))
+        P = spline([tuple(a0), tuple(a1)] + [tuple(B @ V3(q)) for q in ((-.050 + s_ * .040, -.345, 1.000), (-.030 + s_ * .040, -.315, 1.058), (-.022 + s_ * .042, -.262, 1.064), (-.015 + s_ * .045, -.245, 1.000), (-.010 + s_ * .050, -.250, .900))], 5)
+        G = daily.pad_strap(m, P, B.to_3x3().col[0], .056, .012)
+        if s_ > 0:                                       # 其中一条镶白边
+            daily.strap(m, G[1] + (G[1] - G[4]) * .06, B.to_3x3().col[0], .010, .0140, "white")
     m.done()
     x, y, a = CHAIRS[2][1:]
     seat = ("box", (x - .19, y - .19, .20), (x + .19, y + .19, .450))
     m = Mesh("Seat_Bags_Right")
-    soft.plastic_bag(m, "green_bag", at(x - .03, y - .02, .455) @ rot("Z", a + 30), [seat], "bag_green", .32, .32, .5, film=True)
+    soft.plastic_bag(m, "green_bag", at(x - .03, y - .02, .455) @ rot("Z", a + 30), [seat], "bag_green", .38, .48, 4.0, film=True)
     with m.under(at(x + .105, y + .06, .452) @ rot("Z", a - 18) @ rot("X", 6)):
         stuff.paper_bag(m, at(0, 0, 0), .20, .11, .25, "cardboard", "brown")
     m.done()

@@ -651,7 +651,7 @@ def _worm(n=256):
 
 def eva_crackle():
     h = _worm()[..., None]
-    return img(np.array((226, 218, 198.0)) * h + np.array((172, 160, 136.0)) * (1 - h))
+    return img(np.array((228, 221, 203.0)) * h + np.array((190, 178, 152.0)) * (1 - h))
 
 
 def n_crackle():
@@ -757,17 +757,47 @@ def box_black():
 
 
 def label_blue():
-    n = 256
-    im = Image.new("RGB", (n * 2, n), (28, 92, 184))
+    """矿泉水标签：亮蓝到深蓝，上沿一条浅边；白底竖排条码、抽象小字、一个自己画的水波圆标"""
+    w, h = 1024, 232
+    k = np.linspace(0, 1, w)[None, :, None]
+    t = .5 - .5 * np.cos((k - .47) * 2 * math.pi)                 # 条码左边最亮，右边渐深
+    a = np.array((20, 96, 206.0)) * t + np.array((24, 70, 150.0)) * (1 - t)
+    a = np.repeat(a, h, 0) - np.linspace(0, 16, h)[:, None, None]
+    im = img(a)
     d = ImageDraw.Draw(im)
-    for k in (0, n):
-        d.rectangle([k + 26, 70, k + 122, 178], fill=(232, 238, 244))
-        for i in range(11):
-            d.rectangle([k + 36 + i * 7, 84, k + 36 + i * 7 + 2 + (i * 5) % 3, 142], fill=(30, 34, 40))
-        d.ellipse([k + 158, 62, k + 226, 130], outline=(214, 230, 244), width=8)
-        d.rectangle([k + 150, 158, k + 234, 168], fill=(214, 230, 244))
-    d.rectangle([0, 0, 2 * n, 14], fill=(120, 190, 226))
-    return im
+    d.rectangle([0, 0, w, 11], fill=(126, 170, 210))
+    d.rectangle([0, 12, w, 15], fill=(226, 238, 248))
+    d.rectangle([0, h - 5, w, h], fill=(16, 56, 128))
+    r = np.random.default_rng(4)
+    c = w // 4 + 10                                               # 局部 -y 往右一点
+    x = c - 10
+    d.rectangle([x - 34, 34, x + 34, h - 20], fill=(236, 240, 244))
+    y = 60
+    while y < h - 34:
+        q = int(r.integers(2, 6))
+        d.rectangle([x - 24, y, x + 16, y + q], fill=(34, 40, 52))
+        y += q + int(r.integers(2, 6))
+    for i in range(12):
+        d.rectangle([x + 21, 62 + i * 11, x + 26, 68 + i * 11], fill=(70, 78, 92))
+    for j in range(3):
+        d.rectangle([x - 24, 41 + j * 5, x + 6 + j * 6, 43 + j * 5], fill=(110, 120, 134))
+    for x0, n, m in ((x - 150, 9, 96), (x + 46, 11, 58)):         # 小字：只有长短不一的细线
+        for i in range(n):
+            d.rectangle([x0, 38 + i * 15, x0 + int(m * r.uniform(.5, 1)), 42 + i * 15], fill=(146, 186, 232))
+    for cx in (x + 158, x + 158 + w // 2):                        # 圆标：几道水波
+        cy = 112
+        d.ellipse([cx - 52, cy - 52, cx + 52, cy + 52], outline=(240, 246, 252), width=7)
+        for j in range(3):
+            P = [(cx - 34 + i * 4, cy - 14 + j * 16 + 7 * math.sin(i * .62 + j)) for i in range(18)]
+            d.line(P, fill=(240, 246, 252), width=6)
+        d.rectangle([cx - 62, 180, cx + 62, 190], fill=(226, 238, 248))
+        d.rectangle([cx - 40, 197, cx + 40, 203], fill=(170, 204, 238))
+    return img(np.roll(np.asarray(im), -w // 4, 1))              # 贴图从瓶子的局部 -y 开始
+
+
+def bowl_guochao():
+    """外卖碗的国潮贴图，来源和许可见 modeling/third_party/README.md"""
+    return Image.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "third_party", "bowl_guochao.png")).convert("RGB")
 
 
 def deskmat():
@@ -805,7 +835,7 @@ ALL = dict(
     dusty=dusty, dusty_wire=lambda: dusty(.86), dust_film=dust_film, label_red=label_red, label_white=label_white, box_side=box_side,
     night=night, carbon=carbon, screen_game=screen_game, screen_laptop=screen_laptop,
     bamboo=bamboo, eva_crackle=eva_crackle, check_pink=lambda: checks((232, 138, 164)), check_yellow=lambda: checks((238, 206, 112), 8),
-    floral_peach=floral_peach, box_black=box_black, label_blue=label_blue, deskmat=deskmat, quilt_film=quilt_film,
+    floral_peach=floral_peach, box_black=box_black, label_blue=label_blue, bowl_guochao=bowl_guochao, deskmat=deskmat, quilt_film=quilt_film,
 )
 
 

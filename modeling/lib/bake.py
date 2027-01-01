@@ -44,7 +44,8 @@ def cull(L, obs):
             continue
         n = len(verts)
         verts += [o.matrix_world @ v.co for v in o.data.vertices]
-        polys += [[n + i for i in p.vertices] for p in o.data.polygons]
+        clear = [materials.ALPHA.get(s.name, 1) < .6 for s in o.data.materials]        # 透明的东西挡不住后面
+        polys += [[n + i for i in p.vertices] for p in o.data.polygons if not clear[p.material_index]]
     tree = BVHTree.FromPolygons(verts, polys)
     dirs = [Vector((math.cos(a) * s, math.sin(a) * s, math.sqrt(1 - s * s))) for s in (.25, .7, .95) for a in (.3, 1.87, 3.44, 5.01)]
     total = 0

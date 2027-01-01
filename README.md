@@ -92,4 +92,4 @@ src/                       网页（Three.js + TypeScript，没有用框架）
 
 ## 素材来源
 
-模型和贴图全部由 `modeling/` 里的脚本生成，默认没有第三方素材。如果用了可选的扫描贴图，处理过的小图会进入 `public/models/detail/`，来源见 `public/models/SOURCES.md`（ambientCG，CC0 1.0）。照片里的品牌标志、聊天内容、门上告示的文字、动漫图案和玩偶角色都换成了中性的替代图案。原始照片不在这个仓库里。
+模型和贴图由 `modeling/` 里的脚本生成，只有一处第三方素材：外卖碗上的国潮祥云纹，来自 [carm-outsource/LIANYUN](https://github.com/carm-outsource/LIANYUN)（MIT，有改动），说明和许可全文见 `modeling/third_party/`，网页里附在 `third-party.txt`。如果用了可选的扫描贴图，处理过的小图会进入 `public/models/detail/`，来源见 `public/models/SOURCES.md`（ambientCG，CC0 1.0）。照片里的品牌标志、聊天内容、门上告示的文字、动漫图案和玩偶角色都换成了中性的替代图案。原始照片不在这个仓库里。

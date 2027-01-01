@@ -1,115 +1,104 @@
-"""蓝色塑料椅：一体注塑。对照照片 1、2、6：座面前宽后窄、边缘下卷，靠背是一条宽带，
-从背后绕到两侧变成短扶手；后腿往上长成靠背的支柱。"""
+"""蓝色塑料椅：一体注塑。靠背、扶手和两条后腿是同一片弯板，座面边缘下卷，四条腿外撇，相接处都是大圆角。
+对照实拍的正面、侧面、背面。"""
 import math
+import numpy as np
 from lib.geom import collide, at, rot
-from lib.sim import organic
+from lib.sdf import chaikin, dense, shape2, smin, solid, step
+
+# 弯板展开后的右半边轮廓：(沿弯板的弧长, 高度)
+EDGE = [(0, .760), (.10, .762), (.19, .766), (.25, .772), (.295, .780), (.330, .782), (.362, .775), (.392, .760), (.425, .749), (.470, .744), (.520, .741), (.540, .738), (.548, .722),
+        (.547, .690), (.540, .673), (.518, .668), (.460, .667), (.400, .664), (.345, .652), (.300, .628), (.268, .592), (.246, .545), (.236, .49), (.232, .43), (.227, .28), (.219, .10), (.214, -.02),
+        (.186, -.02), (.187, .10), (.188, .28), (.186, .43), (.181, .49), (.168, .540), (.146, .576), (.110, .597), (.06, .606), (0, .608)]
+EDGE = [(s * .925, z if z < .46 else .46 + (z - .46) * .88) for s, z in EDGE]
 
 
-def _build(q):
-    # 座面：略凹的壳，边缘下卷
-    n = 40
+def _plan():
+    """弯板的平面走向：后面是半个椭圆，两侧往前伸直成扶手"""
+    a = np.linspace(-math.pi / 2, 0, 90)
+    q = [(.223 * math.cos(t), -.020 + .206 * math.sin(t)) for t in a] + [(.223 - .008 * k * k, -.020 + .21 * k) for k in np.linspace(.05, 1, 20)]
+    P = np.array(q)
+    P = np.vstack([P[:0:-1] * (-1, 1), P])
+    P = dense(P, .002, False)
+    L = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]
+    return P, L - L[-1] / 2
 
-    def rim(t, k):
-        a = t * 2 * math.pi
-        c, s = math.cos(a), math.sin(a)
-        e = 2 / 3.4
-        x = .228 * math.copysign(abs(c) ** e, c)
-        y = .215 * math.copysign(abs(s) ** e, s)
-        x *= 1 - .10 * max(0, -s) + .03 * max(0, s)
-        return x * k, y * k + .012
 
-    rings = [(1.0, .418), (1.012, .432), (1.0, .446), (.93, .4535), (.75, .449), (.5, .444), (.25, .442), (.02, .441)]
-    V = [(*rim(i / n, k), z + .006 * max(0, rim(i / n, k)[1] / .2) ** 2 * (1 if z > .43 else 0) - .010 * (abs(rim(i / n, k)[0]) / .22) ** 2 * (1 if k < .97 else 0)) for k, z in rings for i in range(n)]
-    under = [(.96, .420), (.75, .424), (.4, .422), (.02, .421)]
-    base = len(V)
-    V += [(*rim(i / n, k), z) for k, z in under for i in range(n)]
-    F = [(r * n + i, r * n + (i + 1) % n, (r + 1) * n + (i + 1) % n, (r + 1) * n + i) for r in range(len(rings) - 1) for i in range(n)]
-    F += [((base if r == 0 else base + r * n) + i, base + (r + 1) * n + i, base + (r + 1) * n + (i + 1) % n, base + r * n + (i + 1) % n) for r in range(3) for i in range(n)]
-    F += [(i, base + i, base + (i + 1) % n, (i + 1) % n) for i in range(n)]
-    F += [tuple(7 * n + i for i in range(n)), tuple(base + 3 * n + i for i in range(n))[::-1]]
-    q.add(V, F, "x", True)
+def _field(X, Y, Z):
+    from scipy.ndimage import map_coordinates
+    from scipy.spatial import cKDTree
+    # ---- 弯板：先把每个点换成（弧长、高度、离板面的距离）
+    P, L = _plan()
+    t = np.gradient(P, axis=0)
+    t /= np.linalg.norm(t, axis=1, keepdims=True)
+    N = np.column_stack([t[:, 1], -t[:, 0]])                       # 朝外
+    x, y, z = X[:, 0, 0], Y[0, :, 0], Z[0, 0, :]
+    q = np.stack(np.meshgrid(x, y, indexing="ij"), -1).reshape(-1, 2)
+    _, i = cKDTree(P).query(q)
+    d = q - P[i]
+    s = (L[i] + (d * t[i]).sum(1)).reshape(len(x), len(y))
+    o = (d * N[i]).sum(1).reshape(len(x), len(y))
+    lean = .030 * np.clip((z - .45) / .28, 0, 1.2) ** 1.5 + .088 * np.clip((.49 - z) / .49, 0, 1.1) ** 1.3
+    E = chaikin([(a, b) for a, b in EDGE] + [(-a, b) for a, b in EDGE[-2:0:-1]], 3)
+    h = .002
+    gs, gz = np.arange(-.62, .62, h), np.arange(-.06, .84, h)
+    S2 = shape2(E, np.stack(np.meshgrid(gs, gz, indexing="ij"), -1).reshape(-1, 2)).reshape(len(gs), len(gz))
+    D2 = map_coordinates(S2, [np.broadcast_to(((s + .62) / h)[..., None], X.shape), np.broadcast_to((z + .06) / h, X.shape)], order=1, mode="nearest")
+    T = .0050 + .0080 * (1 - step(.50, .620, z))
+    u, v = np.maximum(D2 + T, 0), np.maximum(np.abs(o[..., None] - lean), 0)
+    back = np.hypot(u, v) - T
 
-    def limb(pts, prof):
-        """prof：每点的半宽 (a,b)，椭圆截面"""
-        import numpy as np
-        P = np.array(pts, float)
-        seg = 14
-        V, F = [], []
-        for i, p in enumerate(P):
-            t = P[min(i + 1, len(P) - 1)] - P[max(i - 1, 0)]
-            t /= np.linalg.norm(t)
-            r = np.array((p[0], p[1], 0.0))
-            r = r - t * r.dot(t)
-            r /= np.linalg.norm(r) + 1e-9
-            s = np.cross(t, r)
-            a, b = prof[i]
-            V += [tuple(p + r * a * math.cos(k * 2 * math.pi / seg) + s * b * math.sin(k * 2 * math.pi / seg)) for k in range(seg)]
-        for i in range(len(P) - 1):
-            F += [(i * seg + k, i * seg + (k + 1) % seg, (i + 1) * seg + (k + 1) % seg, (i + 1) * seg + k) for k in range(seg)]
-        F += [tuple(range(seg))[::-1], tuple((len(P) - 1) * seg + k for k in range(seg))]
-        q.add(V, F, "x", True)
-
-    for s in (-1, 1):
-        # 前腿：根部宽，和座面圆滑相接
-        limb([(s * .150, .150, .426), (s * .172, .172, .410), (s * .188, .188, .375), (s * .200, .200, .30), (s * .212, .214, .15), (s * .222, .226, 0)],
-             [(.040, .046), (.032, .040), (.0235, .029), (.0195, .023), (.0165, .0185), (.0145, .0155)])
-        # 后腿一直长到靠背
-        limb([(s * .232, -.268, 0), (s * .222, -.246, .15), (s * .206, -.218, .30), (s * .188, -.192, .40), (s * .181, -.180, .46), (s * .179, -.176, .54), (s * .176, -.172, .62), (s * .170, -.163, .72)],
-             [(.0145, .0155), (.0165, .019), (.0195, .024), (.024, .032), (.023, .030), (.018, .026), (.017, .034), (.016, .050)])
-        limb([(s * .182, -.184, .425), (s * .150, -.145, .428), (s * .11, -.10, .430)], [(.024, .030), (.014, .040), (.008, .035)])
-
-    # 座面底下的加强筋和一圈凸缘，弯腰就能看到
-    for k in range(6):
-        a = k * math.pi / 3 + .26
+    # ---- 座面：平面轮廓 + 从边缘往下卷的剖面
+    k = 72
+    O = []
+    for j in range(k):
+        a = 2 * math.pi * j / k
         c, s_ = math.cos(a), math.sin(a)
-        V = [(c * r_ - s_ * w_, s_ * r_ + c * w_, z_) for r_, z_ in ((.055, .4285), (.055, .4075), (.150, .4145), (.150, .4300)) for w_ in (-.0022, .0022)]
-        q.add(V, [(0, 2, 3, 1), (2, 4, 5, 3), (4, 6, 7, 5), (0, 6, 4, 2), (1, 3, 5, 7)], "x", False)
-    q.add([(r_ * math.cos(t_), r_ * math.sin(t_), z_) for r_, z_ in ((.052, .4285), (.052, .4045), (.056, .4045), (.056, .4285)) for t_ in [i * math.pi / 16 for i in range(32)]],
-          [(j * 32 + i, j * 32 + (i + 1) % 32, (j + 1) * 32 + (i + 1) % 32, (j + 1) * 32 + i) for j in range(3) for i in range(32)], "x", True)
+        e = 2 / 3.6
+        yy = .198 * math.copysign(abs(s_) ** e, s_)
+        O.append((.212 * math.copysign(abs(c) ** e, c) * (1 - .24 * step(.10, -.20, yy)), yy + .020))
+    d2 = -shape2(chaikin(O, 1), q).reshape(len(x), len(y))
+    xx, yy = q[:, 0].reshape(d2.shape), q[:, 1].reshape(d2.shape)
+    side = np.exp(-(np.maximum(d2, 0) / .042) ** 1.6) * step(.10, .16, np.abs(xx))
+    z0 = .447 - .009 * np.exp(-(xx / .13) ** 2 - ((yy + .03) / .12) ** 2) - .014 * step(.11, .24, yy) + .017 * side * step(.06, -.09, yy)
+    r = .020
+    w = Z - z0[..., None]
+    dd = d2[..., None]
+    drop = (.036 + .020 * step(.10, -.10, yy) * step(.10, .16, np.abs(xx)))[..., None]
+    top = np.where(dd >= r, np.abs(w), np.hypot(dd - r, w))
+    arc = np.where((dd < r) & (w > -r), np.abs(np.hypot(dd - r, w + r) - r), 9)
+    wall = np.hypot(dd, np.maximum(np.maximum(w + r, -drop - w), 0))
+    seat = np.minimum(np.minimum(top, arc), wall) - .0042
 
-    # 靠背宽带
-    m, w = 60, 9
-    V, F = [], []
-    for side in (0, 1):
-        for i in range(m + 1):
-            u = i / m
-            a = math.radians(-196 + 212 * u)
-            e = abs(u - .5) * 2
-            R = .238 + .012 * (1 - e)
-            t = .0085 + .003 * (1 - e)
-            h = .150 * (1 - .60 * max(0, (e - .30) / .70) ** 1.25)
-            zc = .760 - .052 * max(0, (e - .25) / .75) ** 1.4 + .006
-            if e > .93:
-                h *= math.sqrt(max(.02, 1 - ((e - .93) / .07) ** 2))
-            for j in range(w + 1):
-                v = j / w - .5
-                r = R + .016 * v + (t if side else -t) * math.sqrt(max(.05, 1 - (abs(v) * 2) ** 6))
-                V.append((r * math.cos(a) * .96, r * math.sin(a) * .98 + .012, zc + v * h))
-    W = w + 1
-    K = (m + 1) * W
-    for i in range(m):
-        for j in range(w):
-            a, b = i * W + j, (i + 1) * W + j
-            F += [(a, a + 1, b + 1, b), (K + a, K + b, K + b + 1, K + a + 1)]
-        for j in (0, w):
-            a, b = i * W + j, (i + 1) * W + j
-            F.append((a, b, K + b, K + a) if j == 0 else (a, K + a, K + b, b))
-    for i in (0, m):
-        for j in range(w):
-            a = i * W + j
-            F.append((a, K + a, K + a + 1, a + 1) if i == 0 else (a, a + 1, K + a + 1, K + a))
-    q.add(V, F, "x", True)
+    # ---- 前腿：上粗下细，根部融进座面前角
+    A, B = np.array((.167, .179, .452)), np.array((.215, .234, -.03))
+    v_ = B - A
+    X_ = np.abs(X)
+    t_ = np.clip(((X_ - A[0]) * v_[0] + (Y - A[1]) * v_[1] + (Z - A[2]) * v_[2]) / v_.dot(v_), 0, 1)
+    dx, dy, dz = X_ - A[0] - t_ * v_[0], Y - A[1] - t_ * v_[1], Z - A[2] - t_ * v_[2]
+    c = math.sqrt(.5)
+    dn, dm = (dx + dy) * c, (dx - dy) * c                           # 截面偏扁：朝外的方向薄一点
+    R = .0215 - .0065 * t_ ** .7
+    leg = (np.sqrt((dn * 1.18) ** 2 + dm ** 2 + dz ** 2) - R) * .92
+    # ---- 座面后角伸出来接到后腿上
+    j = int(np.argmin(np.abs(L - .1915)))
+    A = np.array((*P[j], .428))
+    B = np.array((A[0] * .70, A[1] + .075, .438))
+    A = A + (B - A) * .30
+    v_ = B - A
+    t_ = np.clip(((X_ - A[0]) * v_[0] + (Y - A[1]) * v_[1] + (Z - A[2]) * v_[2]) / v_.dot(v_), 0, 1)
+    p = [X_ - A[0] - t_ * v_[0], Y - A[1] - t_ * v_[1], Z - A[2] - t_ * v_[2]]
+    web = np.sqrt((p[0] ** 2 + p[1] ** 2) * .7 + p[2] ** 2) - .0165
+    f = smin(smin(smin(seat, leg, .034), web, .030), back, .030)
+    f = np.maximum(f, z0[..., None] * 0 - Z)                        # 脚底削平
+    return np.maximum(f, np.where(leg < .03, w - .0045, -1)).astype("f4")   # 腿根不顶穿座面
 
 
 def chair(m, x, y, deg, name=None):
-    V, F = organic("chair_v2", _build, .0042, 5, 9000)
+    V, F = solid("chair_v3", _field, (-.300, -.340, -.006), (.300, .280, .800), .004, 8400, "8a")
     with m.under(at(x, y, 0) @ rot("Z", deg)):
         m.raw(V, F, "chair_blue", True)
-        for sx, sy, yy in ((-1, 1, .226), (1, 1, .226), (-1, -1, .268), (1, -1, .268)):
-            m.cyl((sx * (.222 if sy > 0 else .232), sy * yy, -.001), (sx * (.222 if sy > 0 else .232), sy * yy, .006), .0165, "dark_grey", 14)
-        # 座面底部加强筋
-        for k in (-.09, 0, .09):
-            m.box((k - .002, -.13, .405), (k + .002, .15, .424), "chair_blue", .001)
+        for k in (-.08, 0, .08):                                    # 座面底部加强筋
+            m.box((k - .0015, -.12, .412), (k + .0015, .13, .436), "chair_blue")
     if name:
         collide(x - .22, y - .22, x + .22, y + .22, 0, .8, tag=name)
     return V, F

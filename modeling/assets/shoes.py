@@ -2,6 +2,7 @@
 import math
 import numpy as np
 from lib.geom import at, rot
+from lib.sdf import chaikin, shape2, smin, solid
 from .soft import seam
 
 # 站位 y（脚跟到脚尖）、半宽、鞋面顶高、底部翘起
@@ -74,15 +75,26 @@ def shoe(m, M, upper="shoe_white", sole="sole", out="rubber", accent=None, toe=N
     """kind: court 平底板鞋 / runner 跑鞋 / slip 无鞋带。鞋头朝局部 +y，长约 0.29。"""
     QN[0] = max(18, int(52 * q))
     ls = 6 if q > .8 else 4
+    i0 = len(m.v)
     with m.under(M @ at(0, 0, 0)):
         with m.under(rot("Z", 0) @ __import__("mathutils").Matrix.Scale(s, 4)):
-            base = .030 if kind == "court" else .034
+            base = .030 if kind == "court" else .034 if kind != "chunky" else .043
             # 外底、中底
             slab(m, .003, .0045, 0, .006, out)
-            slab(m, .0045, .0035, .0062, base - .004, sole)
+            if kind == "chunky":                                     # 厚中底：下层外扩，中间一道凹线，后跟露出气垫
+                slab(m, .0070, .0085, .0062, .0200, sole)
+                slab(m, .0060, .0060, .0200, .0225, lining)
+                slab(m, .0085, .0040, .0225, base - .003, sole)
+                o = [p for p in outline(.0096) if p[1] < -.058]
+                o = sorted(o, key=lambda p: math.atan2(p[0], -(p[1] + .058)))
+                m.tube([(x, y, .0135 + rise(y)) for x, y in o], .0050, "shoe_air", 8)
+                for x, y in o[4:-4:5]:
+                    m.tube([(x * 1.03, y * 1.012, .0085 + rise(y)), (x * 1.03, y * 1.012, .0185 + rise(y))], .0016, sole, 5)
+            else:
+                slab(m, .0045, .0035, .0062, base - .004, sole)
             if kind == "court":
                 seam(m, [(x, y, base - .009 + rise(y)) for x, y in outline(.0048)], .0006, lining, 4, True)
-            else:
+            elif kind != "chunky":
                 slab(m, .0052, .0040, .012, .018, accent or sole)
             nst, na = max(24, int(46 * q)), max(8, int(13 * q))
             Y, Wd, H, Rz = _dense(nst)
@@ -152,7 +164,7 @@ def shoe(m, M, upper="shoe_white", sole="sole", out="rubber", accent=None, toe=N
             ring = col + [(-x, y, z) for x, y, z in col[::-1]]
             m.tube(ring[: len(col) + len(col)], .0036 if kind != "slip" else .003, heel or upper, 7, closed=True)
             # 鞋垫
-            o = [(x * .84, y * .93 - .002) for x, y in outline(0)]
+            o = [(x * .84, y * (.93 if kind != "chunky" else .70) - (.002 if kind != "chunky" else .034)) for x, y in outline(0)]
             with m.under(at(0, 0, base - .004)):
                 m.prism(o, .004, "dark_grey" if upper != "shoe_black" else "black", 0)
             # 鞋舌
@@ -177,7 +189,7 @@ def shoe(m, M, upper="shoe_white", sole="sole", out="rubber", accent=None, toe=N
                     pt.append((x, y, z + .0012))
                 for x, y, z in pt:
                     for sd in (-1, 1):
-                        m.tube([(sd * x + .0022 * math.cos(a), y + .0022 * math.sin(a), z) for a in np.linspace(0, 6.283, 9)[:-1]], .0007, "alu" if kind == "runner" else upper, 4, closed=True)
+                        m.tube([(sd * x + .0022 * math.cos(a), y + .0022 * math.sin(a), z) for a in np.linspace(0, 6.283, 9)[:-1]], .0007, "alu" if kind == "runner" else "shoe_white" if kind == "chunky" else upper, 4, closed=True)
                 L_ = .0021 if kind == "court" else .0017
                 for a, b in zip(pt[:-1], pt[1:]):
                     for sd in (-1, 1):
@@ -196,12 +208,28 @@ def shoe(m, M, upper="shoe_white", sole="sole", out="rubber", accent=None, toe=N
                 for frac in (.36,):
                     ln = [sec(i, sd, -.0006)[int(frac * (na - 1))] for i in range(2, nst - max(2, int(5 * q)))]
                     seam(m, ln, .0006, lining if kind == "court" else (accent or lining), 4)
+                if kind == "chunky":                                 # 侧面热压的包边片
+                    for f0, f1, w_ in ((.10, .30, .0016), (.16, .52, .0013), (.30, .66, .0013)):
+                        i0, i1 = int(nst * (.16 + f0 * .5)), int(nst * (.42 + f1 * .5))
+                        ln = []
+                        for i in range(i0, i1):
+                            g, t_ = np.array(sec(i, sd, -.0005)), np.interp(i, [i0, i1], [f0, f1]) * (na - 1)
+                            ln.append(tuple(g[int(t_)] * (1 - t_ % 1) + g[int(t_) + 1] * (t_ % 1)))
+                        seam(m, ln, w_, "shoe_white", 5)
                 ln = [(sd * (x + .0085), y, z - .0015) for x, y, z in pt] if kind != "slip" else []
                 seam(m, ln, .0006, lining, 4)
             i = int(np.argmin(abs(Y - .088)))
             for dy in ((0, 3) if q > .8 else (0,)):
                 a, b = sec(i - dy, 1, -.0006), sec(i - dy, -1, -.0006)
                 m.tube(a[3:] + b[3:-1][::-1], .0006, lining if kind == "court" else upper, 4)
+            if kind == "chunky":                                    # 中底前掌薄、后跟厚
+                def slope(P):
+                    y, z = P[:, 1], P[:, 2]
+                    k = np.clip((y + .04) / .12, 0, 1)
+                    P[:, 2] = z - .013 * k * k * (3 - 2 * k) * np.clip((z - .006) / .034, 0, 1)
+                    return P
+
+                m.warp(i0, slope)
 
 
 def pair(m, x, y, deg, gap=.105, z=0.0, skew=4, **kw):
@@ -210,60 +238,50 @@ def pair(m, x, y, deg, gap=.105, z=0.0, skew=4, **kw):
         shoe(m, M @ (__import__("mathutils").Matrix.Scale(-1, 4, (1, 0, 0)) if sd < 0 else at(0, 0, 0)), **kw)
 
 
-def slide(m, M, mat="eva", tread="eva", bumps=True):
-    """一字拖：一体发泡，厚底、足弓凹陷、宽带上有凸起花纹"""
+def _slide_field(X, Y, Z):
+    """一体发泡拖鞋的距离场：厚底、四周高起的边、从后侧斜着升起来的宽鞋面、鞋头一个椭圆开口"""
+    from scipy.interpolate import PchipInterpolator as Pc
+    y0 = [q[0] for q in LAST]
+    y = Y[0, :, 0]
+    yy = np.clip(y, -.1412, .1412)
+    w = Pc(y0, [q[1] for q in LAST])(yy) + .0085
+    E = np.array(outline(.0085, 80))[:-1]
+    q = np.stack([X[:, :, 0], Y[:, :, 0]], -1).reshape(-1, 2)
+    d2 = shape2(chaikin(E, 1), q).reshape(X.shape[:2])[..., None]
+    z = Z - (.010 * np.clip((Y - .085) / .06, 0, 1.2) ** 2 + .005 * np.clip((-.10 - Y) / .045, 0, 1.2) ** 2)
+    # 底：侧面略鼓，脚床凹进去，边沿高起
+    bulge = .0035 * np.sin(np.clip(z / .040, 0, 1) * math.pi) - .004 * np.exp(-z / .006)
+    sole = np.maximum(d2 - bulge, z - .046)
+    sole = np.maximum(sole, -z)
+    bed = np.maximum(d2 + .010 - .006 * np.clip((z - .026) / .02, 0, 1), .0255 + .0035 * np.exp(-((Y - .0) / .05) ** 2) - z)
+    sole = -smin(-sole, bed, .006)
+    # 鞋面：半椭圆拱壳
+    H = np.interp(y, [-.15, -.06, -.01, .03, .08, .115, .145], [.082, .082, .080, .073, .059, .049, .040])[None, :, None]
+    W = (w + .0055)[None, :, None]
+    r = ((np.abs(X) / W) ** 2.5 + (np.maximum(z, 0) / H) ** 2.5) ** (1 / 2.5)
+    shell = np.abs((r - 1) * np.minimum(W, H) * .95 + .0045) - .0045
+    back = (-.066 + 1.25 * np.maximum(z - .030, 0) ** 1.0 + 9 * np.maximum(z - .055, 0) ** 1.6) - Y      # 后口斜线
+    front = .72 * (Y - (.084 - .30 * np.maximum(z - .045, 0) + .55 * np.abs(X) ** 1.15))
+    band = -smin(-shell, smin(-back, -front, .006), .006)
+    band = np.maximum(band, .012 - z)
+    f = smin(sole, band, .012)
+    return f.astype("f4")
+
+
+def slide(m, M, mat="eva_crackle", tread="eva", bumps=True):
+    """一体发泡厚底拖鞋，整面细碎的凹凸纹"""
+    V, F = solid("slide_v2", _slide_field, (-.068, -.160, -.004), (.068, .160, .096), .0025, 4200, "6")
+    c, a = V[F].mean(1), np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]])
+    bed = (a[:, 2] > .55 * np.linalg.norm(a, axis=1)) & (c[:, 2] < .036) & (c[:, 2] > .012)      # 脚床是光的
     with m.under(M):
-        n = 60
-        o = outline(.004, n)
-        k = len(o)
-
-        def top(x, y):
-            r = min(1, max(0, 1 - (abs(x) / (np.interp(y, [q[0] for q in LAST], [q[1] for q in LAST]) + .004)) ** 4))
-            return .040 - .011 * r - .004 * math.exp(-((y + .09) / .035) ** 2) * r + .004 * math.exp(-((y - .0) / .04) ** 2) * r + rise(y) * .9
-
-        a = [(x * .97, y * .985, rise(y)) for x, y in o]
-        b = [(x * 1.02, y * 1.0, .014 + rise(y)) for x, y in o]
-        c = [(x, y, .034 + rise(y)) for x, y in o]
-        d = [(x * .965, y * .985, .040 + rise(y) * .9) for x, y in o]
-        V = a + b + c + d
-        m.add(*weld_verts(V, [(r * k + i, r * k + (i + 1) % k, (r + 1) * k + (i + 1) % k, (r + 1) * k + i) for r in range(3) for i in range(k)]), mat, True)
-        nu = 9
-        G = []
-        for i in range(n):
-            R, Lx = d[i], d[k - 1 - i]
-            for j in range(nu):
-                t = j / (nu - 1)
-                x, y = Lx[0] + (R[0] - Lx[0]) * t, Lx[1] + (R[1] - Lx[1]) * t
-                G.append((x, y, top(x, y) if 0 < t < 1 else R[2]))
-        m.add(G, [(i * nu + j, i * nu + j + 1, (i + 1) * nu + j + 1, (i + 1) * nu + j) for i in range(n - 1) for j in range(nu - 1)], mat, True)
-        m.add([(p[0], p[1], p[2]) for p in a[:n]] + [a[k - 1 - i] for i in range(n)], [(i, n + i, n + i + 1, i + 1) for i in range(n - 1)], tread)
-        # 宽带
-        ya, yb = -.012, .088
-
-        def strap(u, v):
-            y = ya + (yb - ya) * v + .010 * math.sin(math.pi * u) * (1 - v) * -1
-            w = float(np.interp(y, [q[0] for q in LAST], [q[1] for q in LAST])) + .0065
-            an = math.pi * (1 - u)
-            h = .058 - .014 * v
-            return w * math.copysign(abs(math.cos(an)) ** .72, math.cos(an)), y, .020 + rise(y) + h * math.sin(an) ** .72
-
-        m.sheet(strap, 26, 12, mat, .009, (.20, .10))
-        if bumps:
-            for j in range(7):
-                for i in range(4, 23, 2):
-                    p = np.array(strap((i + (j % 2)) / 26, .08 + j * .14))
-                    q = np.array(strap((i + (j % 2)) / 26 + .004, .08 + j * .14))
-                    r = np.array(strap((i + (j % 2)) / 26, .08 + j * .14 + .004))
-                    nrm = np.cross(q - p, r - p)
-                    nrm /= np.linalg.norm(nrm) + 1e-9
-                    nrm = nrm if nrm[2] > 0 or abs(nrm[2]) < .2 else -nrm
-                    c0 = p + nrm * .0035
-                    m.tube([tuple(c0), tuple(c0 + nrm * .0035)], .0052, mat, 6, r2=.0022)
+        m.raw(V, F[~bed], mat, True)
+        m.raw(V, F[bed], tread, True)
 
 
 COURT = dict(bulk=1.34, upper="shoe_white", sole="shoe_white", out="sole", accent="dark_grey", lining="lining")
 PLAIN_W = dict(bulk=1.34, upper="shoe_white", sole="sole", out="bristle", heel="shoe_knit")
 RUN_G = dict(upper="shoe_knit", sole="sole", out="dark_grey", accent="lining", kind="runner", lace="lace")
 RUN_C = dict(bulk=1.25, upper="shoe_white", sole="book_blue", out="mint", accent="mint", toe="shoe_knit", kind="runner")
+CHUNKY = dict(bulk=1.22, upper="shoe_mesh", sole="shoe_white", out="sole", accent="shoe_white", toe="shoe_white", heel="shoe_white", kind="chunky", lace="lace")      # 厚底跑鞋
 PANDA = dict(bulk=1.34, upper="shoe_white", sole="shoe_white", out="shoe_white", toe="shoe_black", heel="shoe_black", accent="shoe_black", lace="shoe_black")
 BLACK = dict(upper="shoe_black", sole="shoe_black", out="rubber", kind="runner", lace="shoe_black", lining="dark_grey", accent="dark_grey")

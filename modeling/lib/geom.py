@@ -292,6 +292,12 @@ class Mesh:
                 f.append((i * k + q, i * k + q + 1, j * k + q + 1, j * k + q))
         return self.add(v, f, mat)
 
+    def warp(self, i0, fn):
+        """把第 i0 个点以后的点，在当前局部坐标里整体变形：fn(N×3) -> N×3"""
+        I = self.M.inverted()
+        P = fn(np.array([tuple(I @ v) for v in self.v[i0:]], float))
+        self.v[i0:] = [self.M @ Vector(p) for p in P]
+
     def raw(self, V, F, mat, smooth=True, uv=None, lm=True):
         """现成网格：uv 为逐顶点展开坐标（米）。"""
         U = [[tuple(uv[i]) for i in f] for f in F] if uv is not None else None
