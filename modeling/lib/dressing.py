@@ -45,7 +45,7 @@ def lower_left(L, x0, x1, box):
     m.done()
     flat = [box((L.x0, mb), (L.fw - .02, ma), top + .018), box((L.x0, L.b1), (L.fw, L.b0), lt)]
     m = Mesh("Clothes_Left_Lower", props=dict(kind="clothes", label="衣服"))
-    soft.garment(m, "mat_hoodie", at(L.fw - .37, L.b1 + .60, top + .045) @ rot("Z", 62), flat, "charcoal", frames=60, scale=.80, fold_fn=daily.tossed, h=.0145, gap=.010, sd=.0035, p=.12, wrinkle=daily.COTTON)
+    soft.garment(m, "mat_coat", at(L.fw - .37, L.b1 + .60, top + .022) @ rot("Z", 62), flat, "charcoal", scale=.80, fold_fn=daily.dropped, p=0, bend=.08, frames=36, h=.0125, gap=.005, sd=.003, friction=80, self_fr=60, wrinkle=daily.LIGHT)
     daily.folded_cloth(m, at(L.fw - .275, L.b1 + .272, top + .018) @ rot("Z", 84))
     P = [(L.fw - .36, L.b1 + .345, top + .042), (L.fw - .33, L.b1 + .30, top + .046), (L.fw - .305, L.b1 + .265, top + .047), (L.fw - .32, L.b1 + .225, top + .044), (L.fw - .29, L.b1 + .20, top + .026)]
     m.tube(spline(P, 5), .0022, "webbing", 5)
@@ -299,14 +299,20 @@ def clock(m, M):
 
 
 def papers(m, M, n, seed):
+    """散放的几张 A4：打印资料和手写笔记，角微微翘起，中间有一道对折过的痕"""
     rng = np.random.default_rng(seed)
     with m.under(M):
         for k in range(n):
-            a, dx, dy, c = rng.uniform(-14, 14), rng.uniform(-.03, .03), rng.uniform(-.03, .03), rng.uniform(.002, .010)
-            with m.under(at(dx, dy, .0012 + k * .0016) @ rot("Z", a)):
-                m.sheet(lambda u, v: ((u - .5) * .210, (v - .5) * .297, c * max(0, abs(u - .5) * 2 - .6) * 2 * (1 if u > .5 else .3) + .001 * math.sin(v * 8)), 10, 8, "paper", .0005)
-        for i in range(9):          # 一段段灰线代替文字
-            m.box((-.08 + dx, .10 - i * .022 + dy, .0024 + n * .0016), (.02 + dx + rng.uniform(0, .06), .102 - i * .022 + dy, .0026 + n * .0016), "grey_leg", 0)
+            a, dx, dy = rng.uniform(-14, 14), rng.uniform(-.03, .03), rng.uniform(-.03, .03)
+            sx, sy, c, f = rng.choice((-1, 1)), rng.choice((-1, 1)), rng.uniform(.006, .016), rng.uniform(.0008, .0022)
+
+            def at_(u, v):
+                x, y = (u - .5) * 2, (v - .5) * 2
+                corner = max(0, (x * sx + y * sy) / 2 - .42) / .58                      # 翘起的一角
+                side = max(0, abs(x) - .7) / .3
+                return ((u - .5) * .210, (v - .5) * .297, c * corner ** 2 + .0012 * side ** 2 + f * math.exp(-abs(y) / .16) + .0003 * math.sin(x * 5 + y * 3))
+            with m.under(at(dx, dy, .0008 + k * .0021) @ rot("Z", a)):
+                m.sheet(at_, 14, 20, "print_a" if (k + seed) % 2 else "print_b", .00025)
 
 
 # 名字、位置、朝向（局部 +y 是坐着时的前方），来自 2026-12-31 照片

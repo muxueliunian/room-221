@@ -192,27 +192,34 @@ def M_laminate():
 
 @surf
 def M_stone():
-    """抛光砖砖坯：米黄底，云状的渗花细纹，釉面下的细颗粒，走出来的细划痕。砖缝和每块砖的色差由摆放时再加"""
+    """抛光砖：米黄砖坯里云状的渗花、丝絮状细纹和芝麻点，釉面上有走出来的细划痕、鞋底蹭的灰印、拖过地留下的水渍和几处小崩口。
+    砖缝的积灰和每块砖的色差由摆放时再加"""
     n, size = 2048, 1.28
     px = n / size
     w = (spec(n, 1, 9, 1.5, seed=31) * 30, spec(n, 1, 9, 1.5, seed=32) * 30)
     cloud, mid = spec(n, 2, 30, 1.25, 1, .55, 33, w), spec(n, 14, 130, .9, 1, .45, 34, w)
-    ridge = np.exp(-np.abs(spec(n, 3, 26, 1.2, 1, .6, 35, w)) / .07)
+    ridge = np.exp(-np.abs(spec(n, 3, 26, 1.2, 1, .6, 35, w)) / .06)
+    vein = np.exp(-np.abs(spec(n, 6, 60, 1.1, 1, .35, 46, w)) / .05) * np.clip(.4 + .6 * spec(n, 2, 14, 1.2, seed=47), 0, 1)
     grain = spec(n, 300, 900, .1, seed=36)
-    spk, lit = dots(n, 7000, .45, 1.25, 37), dots(n, 5000, .45, 1.1, 38)
-    t = np.clip(.52 + .10 * cloud + .07 * mid - .10 * ridge + .05 * spec(n, 90, 420, .5, seed=45), 0, 1)
-    c = lerp(rgb((199, 187, 164), np.ones((n, n))), rgb((229, 220, 203), np.ones((n, n))), t)
-    c = lerp(c, np.array((160, 140, 110.0)), spk * .26)
-    c = lerp(c, np.array((246, 240, 228.0)), lit * .28) + grain[..., None] * 1.3
-    s = scratches(n, px, 1500, 39, .045, .00022, .6)
-    s2 = scratches(n, px, 26, 40, .11, .0007, .3)
-    scuff = scratches(n, px, 18, 41, .05, .0030, .9) * np.clip(.5 + .5 * spec(n, 50, 300, .2, seed=42), 0, 1)       # 鞋底蹭的黑印
-    c = lerp(c, np.array((92, 84, 74.0)), np.clip(scuff * .55 + s2 * .12, 0, 1))
-    pit = dots(n, 340, .5, 1.8, 43, 3)
-    c = lerp(c, np.array((126, 108, 84.0)), pit * .6)
+    spk, lit = dots(n, 15000, .45, 1.5, 37), dots(n, 9000, .45, 1.3, 38)
+    big = dots(n, 900, 1.2, 2.6, 48, 2)
+    t = np.clip(.52 + .17 * cloud + .12 * mid - .15 * ridge - .12 * vein + .07 * spec(n, 90, 420, .5, seed=45), 0, 1)
+    c = lerp(rgb((168, 153, 127), np.ones((n, n))), rgb((215, 204, 183), np.ones((n, n))), t)
+    c = lerp(c, np.array((122, 103, 78.0)), np.clip(spk * .42 + big * .30, 0, 1))
+    c = lerp(c, np.array((236, 229, 214.0)), lit * .40) + grain[..., None] * 1.8
+    s = scratches(n, px, 1900, 39, .045, .00022, .6)
+    s2 = scratches(n, px, 40, 40, .11, .0007, .3)
+    rub = np.clip(.5 + .5 * spec(n, 50, 300, .2, seed=42), 0, 1)
+    scuff = scratches(n, px, 34, 41, .05, .0034, .9) * rub + .7 * scratches(n, px, 60, 49, .016, .0018, .9) * rub       # 鞋底蹭的灰印
+    c = lerp(c, np.array((88, 78, 66.0)), np.clip(scuff * .60 + s2 * .18, 0, 1))
     film = spec(n, 1, 12, 1.3, seed=44)
-    rough = .115 + .035 * np.maximum(film, -1) + .22 * s + .30 * s2 + .35 * scuff + .3 * pit
-    return dict(size=size, color=c, h=-s * 5e-6 - pit * 5e-5 - s2 * 1.5e-5, rough=rough, mul=np.ones((n, n)))
+    grime = step(spec(n, 2, 40, 1.35, seed=61, warp=w), .55, 2.4)                          # 没拖干净的灰膜
+    ring = np.exp(-np.abs(spec(n, 2, 16, 1.5, seed=62, warp=w) - 1.15) / .035)             # 水渍干了留下的边
+    c = lerp(c, np.array((138, 122, 98.0)), np.clip(grime * .30 + ring * .16, 0, 1))
+    pit = dots(n, 420, .6, 2.1, 43, 3)
+    c = lerp(c, np.array((104, 88, 66.0)), pit * .7)
+    rough = .115 + .045 * np.maximum(film, -1) + .22 * s + .30 * s2 + .38 * scuff + .3 * pit + .20 * grime + .14 * ring
+    return dict(size=size, color=c, h=-s * 5e-6 - pit * 6e-5 - s2 * 1.5e-5, rough=rough, mul=np.ones((n, n)))
 
 
 @surf
@@ -424,6 +431,24 @@ def M_cloth():
     lint = strokes(n, L)
     h = cr * 2.6e-4 + a * 1.5e-4 + pill * 1.5e-4
     return dict(size=size, h=h, rough=np.full((n, n), .9), mul=1 + .035 * spec(n, 2, 20, 1.2, seed=175) + .10 * cr - .05 * step(-a, .5, 2) + .07 * pill + .55 * lint)
+
+
+@surf
+def M_vinyl():
+    """厚一点的软塑料膜：被里面的东西撑着，只有软软的长褶和几道浅折痕，表面是滑的"""
+    n, size = 1024, .40
+    y, x = np.mgrid[0:n, 0:n] / n * 2 * math.pi
+    r = R(191)
+    h = np.zeros((n, n))
+    for k in range(26):                     # 每道褶：一条弯曲的长脊，两头渐渐没入
+        fx, fy = [(1, 2), (2, 1), (1, 3), (3, 1), (2, 3), (3, 2), (-1, 2), (-2, 1), (-1, 3)][k % 9]
+        p = fx * x + fy * y + r.uniform(0, 6.28) + .5 * np.sin(x * r.integers(1, 3) + r.uniform(0, 6.28)) + .5 * np.sin(y * r.integers(1, 3) + r.uniform(0, 6.28))
+        q = np.cos(p / 2) ** 2
+        seg = np.clip(np.sin(-fy * x + fx * y + r.uniform(0, 6.28)) - .1, 0, 1) ** .8
+        w = r.uniform(.006, .030)
+        h += r.uniform(.4, 1) * (1 if r.uniform() < .7 else -.6) * math.sqrt(w) * seg * w / (1 - q + w)
+    h = blur(h, 2.2) * .0042
+    return dict(size=size, h=h, rough=.20 + .05 * np.clip(h / h.max(), 0, 1), mul=np.ones((n, n)))
 
 
 @surf

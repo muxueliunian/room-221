@@ -56,6 +56,8 @@ export class LightRig {
     uPLo: { value: new THREE.Vector3() },
     uPSize: { value: new THREE.Vector3() },
     uPN: { value: new THREE.Vector3() },
+    /** 眼睛的局部适应：x 是当前看着正好的亮度，y 是暗处提亮的力度 */
+    uAdapt: { value: new THREE.Vector2(1, 0) },
   };
   /** 光正在变的时候为真 */
   moving = false;
@@ -116,21 +118,35 @@ export class LightRig {
       new THREE.ShaderMaterial({
         depthTest: false,
         depthWrite: false,
-        uniforms: { p0: { value: null }, p1: { value: null }, age: { value: this.blank }, w: { value: LAYERS.map(() => new THREE.Vector3()) }, tint: { value: LAYERS.map(() => this.blank) } },
+        uniforms: { px: { value: new THREE.Vector2() }, p0: { value: null }, p1: { value: null }, age: { value: this.blank }, w: { value: LAYERS.map(() => new THREE.Vector3()) }, tint: { value: LAYERS.map(() => this.blank) } },
         vertexShader: vert,
         fragmentShader: `
           varying vec2 vUv;
           uniform sampler2D p0, p1, age;
           uniform sampler2D tint[${N}];
           uniform vec3 w[${N}];
+          uniform vec2 px;
+          // 8 位的图在暗处一级就差百分之几，压缩还会留下 8 像素的方块。和周围只差一两级的像素一起取平均，台阶和方块就没了，真正的影子边不受影响
+          vec4 even( sampler2D t ) {
+            vec4 c = texture2D( t, vUv ), s = c, n = vec4( 1.0 );
+            for ( int i = 0; i < 16; i ++ ) {
+              float k = float( i ), a = k * 2.39996;
+              vec4 q = texture2D( t, vUv + vec2( cos( a ), sin( a ) ) * px * ( 1.5 + 9.0 * sqrt( ( k + 0.5 ) / 16.0 ) ) );
+              vec4 w = 1.0 - smoothstep( vec4( 1.6 / 255.0 ), vec4( 3.4 / 255.0 ), abs( q - c ) );
+              s += q * w;
+              n += w;
+            }
+            return s / n;
+          }
           void main() {
-            vec4 a = pow( texture2D( p0, vUv ), vec4( ${GAMMA} ) ), b = pow( texture2D( p1, vUv ), vec4( ${GAMMA} ) );
+            vec4 a = pow( even( p0 ), vec4( ${GAMMA} ) ), b = pow( even( p1 ), vec4( ${GAMMA} ) );
             vec3 s = vec3( 0.0 );
             ${LAYERS.map((_, i) => `if ( w[${i}].x + w[${i}].y + w[${i}].z > 0.0 ) s += w[${i}] * ${i < 4 ? 'a' : 'b'}.${'rgba'[i % 4]} * texture2D( tint[${i}], vUv ).rgb;`).join('\n')}
             vec3 d = texture2D( age, vUv ).rgb;
             gl_FragColor = vec4( s * d * d * 2.0, 1.0 );
           }`,
       });
+    mat.uniforms.px.value.setScalar(1 / size);
     mat.uniforms.p0.value = packs[0].texture;
     mat.uniforms.p1.value = packs[1].texture;
     const s: Sheet = { packs, out, mat, size };

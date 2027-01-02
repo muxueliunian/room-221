@@ -317,6 +317,7 @@ export async function loadWorld(renderer: THREE.WebGLRenderer, lite: boolean, pr
     update(dt, exposure, eye) {
       rig.update(dt);
       glowUp(exposure);
+      rig.uniforms.uAdapt.value.set(0.75 / exposure, 0.28 + 0.13 * THREE.MathUtils.smoothstep(exposure, 1.3, 3.4));
       if (!top) (scene.background as THREE.Color).copy(rig.view).multiplyScalar(0.7);
       contact.update();
       if (rig.moving) calm = 0;

@@ -85,7 +85,7 @@ man.triangles = Math.round(after);
 writeFileSync(manPath, JSON.stringify(man) + '\n');
 
 // 检查：每层光照、表面贴图齐全，门、灯、开关、能动的东西名字对得上，模型能重新读出来
-const has = (f) => existsSync(join(web, f)) || stop(`缺少 ${f}`);
+const has = (f) => (existsSync(join(web, f)) && statSync(join(web, f)).size > 60) || stop(`缺少 ${f}，或者是空文件`);
 for (const [l, atlases] of Object.entries(man.layers)) {
   for (const a of Object.keys(atlases)) {
     has(`light_${a}_${l}.webp`);

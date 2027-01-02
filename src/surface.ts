@@ -96,7 +96,7 @@ export class Surfaces {
     };
     for (const n of this.names().sort((a, b) => rank(a) - rank(b))) {
       if (this.lite && rank(n) === 99 && !n.endsWith('_c')) continue; // 手机只换主要的，省显存
-      await this.one(n, '');
+      await this.one(n, '').catch(() => {}); // 一张没下载成就继续用小图，不耽误别的
       await wait();
     }
   }
@@ -119,6 +119,7 @@ uniform vec3 uZoneLo, uZoneHi, uZoneEye;
 uniform float uZoneLum;
 uniform highp sampler3D uProbe, uDir;
 uniform vec3 uPLo, uPSize, uPN;
+uniform vec2 uAdapt;
 #ifdef SURF
 uniform sampler2D tM, tS;
 uniform vec4 uM, uS;      // 一遍多少米、斜率、粗糙度平均、明暗平均
@@ -132,6 +133,7 @@ uniform vec3 uTile, uGrout;
 float groutK;
 vec2 tileId;
 float hash( vec2 p ) { p = fract( p * vec2( 123.34, 456.21 ) ); p += dot( p, p + 45.32 ); return fract( p.x * p.y ); }
+float vnoise( vec2 p ) { vec2 i = floor( p ), f = p - i; f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( hash( i ), hash( i + vec2( 1.0, 0.0 ) ), f.x ), mix( hash( i + vec2( 0.0, 1.0 ) ), hash( i + vec2( 1.0, 1.0 ) ), f.x ), f.y ); }
 #endif
 uniform sampler2D uColumn, uNear;
 uniform vec4 uField;      // 阴影图覆盖的范围：x0, z0, 1/宽, 1/长
@@ -205,7 +207,13 @@ vec2 slope = vec2( 0.0 );
 #endif
 #ifdef TILE
 	diffuseColor.rgb *= ( 1.0 + ( h1 - 0.5 ) * 0.07 ) * mix( vec3( 1.0 ), vec3( 1.0, 0.955, 0.865 ), h2 * h2 );
-	diffuseColor.rgb = mix( diffuseColor.rgb, uGrout * ( 0.75 + 0.5 * mB.a ), groutK );
+	float gD = vnoise( vM * 9.0 ) * 0.6 + vnoise( vM * 37.0 ) * 0.4;
+	float gE = min( max( min( e2.x, e2.y ) - uTile.z * 0.5, 0.0 ), 0.05 );
+	// 缝边上积的灰：离缝越近越脏，一段一段深浅不同
+	float silt = ( exp( - gE / 0.0035 ) * 0.34 + exp( - gE / 0.014 ) * 0.16 ) * smoothstep( 0.18, 0.75, gD );
+	diffuseColor.rgb = mix( diffuseColor.rgb, uGrout * 0.8, silt );
+	diffuseColor.rgb = mix( diffuseColor.rgb, uGrout * ( 0.45 + 0.95 * gD ), groutK );
+	roughAdd += silt * 0.6;
 	roughAdd += groutK * 0.7;
 #endif
 diffuseColor.rgb *= max( shade, 0.0 );
@@ -255,7 +263,14 @@ relief *= clamp( 1.0 + 0.55 * dot( nP - nG, mainDir ), 0.5, 1.6 );
 #ifdef CLOTH
 	relief *= 1.0 + 0.45 * pow( 1.0 - saturate( dot( nonPerturbedNormal, geometryViewDir ) ), 3.0 );
 #endif
-irradiance += li * PI * relief;
+// 人眼和手机都会分区适应：一个画面里亮处收一点、暗处提一点，不会一边死白一边死黑
+float liL = max( lumOf( li ), 1e-7 );
+// 再暗的角落也有墙面互相反来的一点光，烘焙图的 8 位精度记不下，这里补上
+li += vec3( 0.9, 1.0, 1.12 ) * uAdapt.x * 0.014;
+liL += uAdapt.x * 0.014;
+float liK = uAdapt.x / liL;
+vec3 liSeen = li * ( liK > 1.0 ? pow( min( liK, 300.0 ), uAdapt.y ) : pow( max( liK, 0.3 ), 0.22 ) );
+irradiance += liSeen * PI * relief;
 #if defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )
 	float specK = lumOf( li ) / max( uZoneLum, 1e-5 ) * 1.5;
 	specK = specK / ( 1.0 + max( specK - 0.6, 0.0 ) );
@@ -274,7 +289,7 @@ export function patchChunks() {
     c[k] = c[k].replace(a, b);
   };
   edit('tonemapping_pars_fragment', 'color = agxDefaultContrastApprox( color );', `color = agxDefaultContrastApprox( color );
-	color = pow( max( color, vec3( 0.0 ) ), vec3( 1.16 ) );
+	color = pow( max( color, vec3( 0.0 ) ), vec3( 1.1 ) );
 	color = max( mix( vec3( dot( color, vec3( 0.2126, 0.7152, 0.0722 ) ) ), color, 1.12 ), vec3( 0.0 ) );`);
   // 抗锯齿时，边缘像素的贴图坐标会被外推到三角形外面，正好采到隔壁别的物体的光照，接缝上就出现断断续续的黑线。centroid 让坐标始终落在三角形里面。
   for (const k of ['uv_pars_vertex', 'uv_pars_fragment']) edit(k, 'varying vec2 vLightMapUv;', 'centroid varying vec2 vLightMapUv;');

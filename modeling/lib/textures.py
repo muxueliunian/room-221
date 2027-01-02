@@ -434,6 +434,80 @@ def box_black():
     return im
 
 
+def print_a():
+    """打印的复习资料：标题、正文、示意图、表格，黄色荧光笔和红笔圈画。字都是笔画一样的短线，读不出内容"""
+    w, h = 768, 1086
+    im = img(flat(h, w, (243, 242, 237)) + noise(h, w, 3, 3)[..., None] * 2.5)
+    d = ImageDraw.Draw(im)
+    r = np.random.default_rng(21)
+
+    def glyphs(x, y, x1, s, ink):
+        """一行像汉字的小方块笔画"""
+        while x < x1 - s:
+            if r.uniform() > .06:
+                for _ in range(int(r.integers(3, 6))):
+                    a, b = r.uniform(0, s * .86, 2)
+                    if r.uniform() < .55:
+                        d.line([x + a * .3, y + b, x + s * .55 + a * .3, y + b], fill=ink, width=max(1, int(s / 9)))
+                    else:
+                        d.line([x + a, y + b * .3, x + a, y + s * .5 + b * .35], fill=ink, width=max(1, int(s / 9)))
+            x += s * 1.06
+    d.rectangle([150, 424, 560, 444], fill=(250, 236, 120))
+    d.rectangle([64, 868, 420, 888], fill=(250, 236, 120))
+    glyphs(190, 62, 590, 28, (28, 28, 32))
+    glyphs(290, 104, 480, 13, (90, 90, 94))
+    y = 146
+    while y < 560:
+        para = y in (146, 300, 424)
+        glyphs(64 + (32 if para else 0), y, 704 if r.uniform() < .8 else r.uniform(300, 620), 15, (44, 44, 50))
+        y += 22
+    d.rectangle([84, 590, 380, 790], outline=(70, 70, 76), width=2)                 # 示意图
+    pts = [(104 + i * 6.4, 760 - 130 * math.exp(-((i - 21) / 9) ** 2) - 20 * math.sin(i / 5)) for i in range(41)]
+    d.line(pts, fill=(40, 60, 120), width=3)
+    d.line([104, 770, 366, 770], fill=(60, 60, 64), width=2)
+    d.line([104, 604, 104, 770], fill=(60, 60, 64), width=2)
+    for i in range(6):                                                                # 表格
+        d.line([430, 600 + i * 36, 700, 600 + i * 36], fill=(80, 80, 84), width=2)
+        if i < 5:
+            for k in range(3):
+                glyphs(440 + k * 90, 610 + i * 36, 440 + k * 90 + r.uniform(36, 76), 13, (54, 54, 60))
+    for k in range(4):
+        d.line([430 + k * 90, 600, 430 + k * 90, 780], fill=(80, 80, 84), width=2)
+    y = 824
+    while y < 1010:
+        glyphs(64, y, 704 if r.uniform() < .75 else r.uniform(260, 600), 15, (44, 44, 50))
+        y += 22
+    red = (196, 46, 44)
+    d.arc([420, 590, 540, 650], 20, 350, fill=red, width=3)
+    d.line([(150 + i * 9, 575 + 3 * math.sin(i * 1.3)) for i in range(34)], fill=red, width=3)
+    for k in range(7):
+        x0 = 600 + k * 15
+        d.line([(x0 + r.uniform(0, 12), 560 + r.uniform(0, 18)) for _ in range(4)], fill=red, width=2)
+    return im
+
+
+def print_b():
+    """横线本撕下来的一页：手写的笔记，蓝黑墨水，连笔，读不出内容"""
+    w, h = 768, 1086
+    im = img(flat(h, w, (242, 240, 230)) + noise(h, w, 3, 3)[..., None] * 3)
+    d = ImageDraw.Draw(im)
+    r = np.random.default_rng(22)
+    for y in range(96, 1060, 40):
+        d.line([0, y, w, y], fill=(176, 194, 214), width=2)
+    d.line([86, 0, 86, h], fill=(222, 160, 158), width=2)
+    for j, y in enumerate(range(96, 900, 40)):
+        x, end = 104 + (34 if j % 6 == 0 else 0), 700 if r.uniform() < .7 else r.uniform(260, 560)
+        ink = (34, 46, 96) if j % 9 else (170, 40, 40)
+        while x < end:
+            s = r.uniform(18, 25)
+            p = [(x + r.uniform(0, s), y - 5 - r.uniform(0, s)) for _ in range(int(r.integers(4, 7)))]
+            for a, b in zip(p[:-1], p[1:]):
+                q = ((a[0] + b[0]) / 2 + r.uniform(-4, 4), (a[1] + b[1]) / 2 + r.uniform(-4, 4))
+                d.line([a, q, b], fill=ink, width=2)
+            x += s + r.uniform(2, 7)
+    return im
+
+
 def label_blue():
     """矿泉水标签：亮蓝到深蓝，上沿一条浅边；白底竖排条码、抽象小字、一个自己画的水波圆标"""
     w, h = 1024, 232
@@ -530,7 +604,7 @@ ALL = dict(
     dusty=dusty, dusty_wire=lambda: dusty(.86), dust_film=dust_film, label_red=label_red, label_white=label_white, box_side=box_side,
     night=night, carbon=carbon, screen_game=screen_game, screen_laptop=screen_laptop,
     check_pink=lambda: checks((232, 138, 164)), check_yellow=lambda: checks((238, 206, 112), 16),
-    floral_peach=floral_peach, box_black=box_black, label_blue=label_blue, bowl_guochao=bowl_guochao, deskmat=deskmat, quilt_film=quilt_film,
+    floral_peach=floral_peach, box_black=box_black, label_blue=label_blue, print_a=print_a, print_b=print_b, bowl_guochao=bowl_guochao, deskmat=deskmat, quilt_film=quilt_film,
     **TILED,
 )
 OUT, INFO = "", {}

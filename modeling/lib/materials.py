@@ -166,6 +166,7 @@ def table(D):
         kraft=((214, 186, 146), .78, 0, None, None),
         soup=((172, 128, 70), .12, 0, None, None),
         noodle=((232, 206, 150), .4, 0, None, None),
+        scallion=((112, 148, 66), .35, 0, None, None),
         chili=((176, 48, 20), .1, 0, None, None),
         film_glint=((250, 251, 252), .10, 0, None, None),
         pet_clear=((196, 208, 216), .04, 0, None, None),
@@ -184,6 +185,8 @@ def table(D):
         floral_peach=((255, 255, 255), .95, 0, "floral_peach", (.50, .50)),
         box_black=((255, 255, 255), .45, 0, "box_black", (1, 1)),
         label_blue=((255, 255, 255), .4, 0, "label_blue", (1, 1)),
+        print_a=((255, 255, 255), .88, 0, "print_a", (1, 1)),
+        print_b=((255, 255, 255), .90, 0, "print_b", (1, 1)),
         deskmat=((255, 255, 255), .85, 0, "deskmat", (.6, .6)),
     )
 
@@ -221,9 +224,9 @@ for names, d in {
     "hoodie sweater shoe_knit shoe_mesh lining": ("M_cloth", .7, "m_knit", .6),
     "net_black": ("M_cloth", .2, "m_net", .8),
     "bag_film bag_red bag_green wrap_blue bottle_deep": ("M_film", 1, "m_glaze", .5),
-    "quilt_film": ("M_film", .38, "m_glaze", .5),
+    "quilt_film": ("M_vinyl", 1, "m_glaze", .5),
     "rubber sole eva": ("M_wear", 1, "m_foam", 1),
-    "paper page book_white book_cream book_yellow bag_dark brown notice label_red label_white label_blue bowl_guochao box_black carton_black noodle granite": ("M_wear", .4, "m_paper", .6),
+    "paper print_a print_b page book_white book_cream book_yellow bag_dark brown notice label_red label_white label_blue bowl_guochao box_black carton_black noodle granite": ("M_wear", .4, "m_paper", .6),
     "fan_dusty fan_wire": ("M_wear", .6, "m_dust", .8),
 }.items():
     for n in names.split():
@@ -233,7 +236,7 @@ surf = lambda name: SURF.get(name, GLOSS)
 # 铺砖的材质：砖宽、砖高、缝宽（米）、缝的颜色。网页按砖编号给每块取不同的石纹位置和深浅
 TILES = {"floor": (.6, .6, .0020, (116, 100, 78)), "floor_passage": (.6, .6, .0020, (116, 100, 78)), "terrazzo": (.3, .3, .0022, (150, 146, 138)), "white_tile": (.1, .1, .0022, (196, 196, 192)),
          "tile_blue": (.6, .3, .0024, (206, 206, 198)), "tile_yellow": (.6, .3, .0024, (206, 206, 198)), "dado": (.6, .3, .0018, (186, 186, 184))}
-PLAIN = {"film_clear", "tube_light", "foliage", "leaves", "screen", "screen_game", "screen_laptop", "led_blue", "glass", "frosted", "dark_glass", "water_bottle", "water", "dust", "gasket", "mirror", "lid_glass", "cola", "film_glint", "pet_clear", "pet_line", "pet_dark", "water_top", "soup", "chili"}
+PLAIN = {"film_clear", "tube_light", "foliage", "leaves", "screen", "screen_game", "screen_laptop", "led_blue", "glass", "frosted", "dark_glass", "water_bottle", "water", "dust", "gasket", "mirror", "lid_glass", "cola", "film_glint", "pet_clear", "pet_line", "pet_dark", "water_top", "soup", "chili", "scallion"}
 
 EMIT = {"tube_light": 14.0, "screen": 1.6, "screen_game": 2.6, "screen_laptop": 2.2, "led_blue": 3.0, "foliage": .8, "leaves": .8}
 ALPHA = {"glass": .07, "frosted": .97, "water_bottle": .18, "water": .07, "bag_film": .86, "film_clear": .21, "film_glint": .62, "pet_clear": .075, "pet_line": .46, "pet_dark": .36, "water_top": .22, "bottle_deep": .90, "bag_red": .76, "bag_green": .74}
@@ -335,7 +338,7 @@ for k_, names in {
     "metal": "chrome alu bolt zipper gold",
     "ceramic": "ceramic",
     "tile": "floor floor_passage dado terrazzo white_tile tile_blue tile_yellow granite",
-    "paper": "cardboard carton_print paper page book_red book_blue book_yellow book_white book_teal book_cream bag_dark brown notice label_red label_white label_blue bowl_guochao bowl_seam kraft noodle box_black carton_black",
+    "paper": "cardboard carton_print paper print_a print_b page book_red book_blue book_yellow book_white book_teal book_cream bag_dark brown notice label_red label_white label_blue bowl_guochao bowl_seam kraft noodle box_black carton_black",
 }.items():
     for n_ in names.split():
         KIND[n_] = k_

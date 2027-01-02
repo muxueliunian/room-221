@@ -120,7 +120,7 @@ def two_layer(outline, h, gap=.02, lines=()):
 
 # ---------- 模拟 ----------
 def simulate(V, F, solids=(), frames=40, pressure=0.0, sew=(), pins=(), stiff=12, bend=.1, mass=.3, shrink=0.0, quality=5,
-             self_d=.006, friction=25, gravity=1.0, dist=.006, selfcol=True, damp=1.0):
+             self_d=.006, friction=25, gravity=1.0, dist=.006, selfcol=True, damp=1.0, self_fr=5):
     """solids: ('box', a, b) 或 ('mesh', V, F)。返回模拟后的点。"""
     from .geom import Mesh
     sc = bpy.data.scenes.new("cloth")
@@ -160,7 +160,7 @@ def simulate(V, F, solids=(), frames=40, pressure=0.0, sew=(), pins=(), stiff=12
         g.add([int(i) for i in pins], 1, "REPLACE")
         st.vertex_group_mass = "pin"
     cs.use_self_collision, cs.self_distance_min = selfcol, self_d
-    cs.distance_min, cs.collision_quality = dist, 3
+    cs.distance_min, cs.collision_quality, cs.self_friction = dist, 3, self_fr
     md.point_cache.frame_start, md.point_cache.frame_end = 1, frames
     sc.frame_start, sc.frame_end = 1, frames
     for f in range(1, frames + 1):

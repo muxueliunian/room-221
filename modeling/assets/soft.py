@@ -206,7 +206,7 @@ JACKET = curve([(-.27, -.44), (0, -.455), (.27, -.44), (.285, -.10), (.30, .13),
                 (.165, .50), (.135, .635), (0, .69), (-.135, .635), (-.165, .50), (-.15, .375), (-.30, .335), (-.43, .25), (-.56, -.04), (-.645, -.32), (-.555, -.36), (-.42, -.12), (-.30, .13), (-.285, -.10)], 3)
 
 
-def garment(m, key, M, solids, mat, quilt=False, scale=1.0, frames=60, p=None, bend=.12, fold_fn=None, trim=None, friction=30, sleeves=True, body_mul=1.0, hold=None, h=.0185, gap=.03, sd=.007, wrinkle=None):
+def garment(m, key, M, solids, mat, quilt=False, scale=1.0, frames=60, p=None, bend=.12, fold_fn=None, trim=None, friction=30, sleeves=True, body_mul=1.0, hold=None, h=.0185, gap=.03, sd=.007, wrinkle=None, self_fr=5):
     """带帽外套/卫衣。quilt=True 为横向绗缝的羽绒服。"""
     o = JACKET * scale
     p = p if p is not None else (3.6 if quilt else .7)
@@ -231,7 +231,8 @@ def garment(m, key, M, solids, mat, quilt=False, scale=1.0, frames=60, p=None, b
     sig = (np.round(W, 4).tobytes(), F.tobytes(), repr([(s[0], np.round(np.array(s[1], float), 3).tobytes(), np.round(np.array(s[2], float), 3).tobytes()) for s in solids]), p, bend, frames, quilt, friction)
     pin = [i for i in range(len(V)) if hold and V[i, 2] <= 0 and hold(V[i, 0] / scale, V[i, 1] / scale)]
     sig += (tuple(pin),) if pin else ()
-    P = cached(key, sig, lambda: dict(V=simulate(W, F, solids, frames, p, sew, pin, 10, bend, .25, self_d=sd, dist=sd, quality=4, friction=friction)))["V"].astype(float)
+    sig += (self_fr,) if self_fr != 5 else ()
+    P = cached(key, sig, lambda: dict(V=simulate(W, F, solids, frames, p, sew, pin, 10, bend, .25, self_d=sd, dist=sd, quality=4, friction=friction, self_fr=self_fr)))["V"].astype(float)
     P = relax(smooth_loop(relax(P, F, 1), edge_count(F, nt)), F, 1, .25)
     for k in wrinkle or ():
         P = crease(P, F, uv, **k)

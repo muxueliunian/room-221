@@ -51,8 +51,8 @@ def quilt_bag(m, M, w=.50, d=.46, h=.27, seed=6, handle=True):
     N = soft.normals(P, F)
     ray = np.abs(((ang * 5.1 + j * 1.3) % 1) - .5) * 2                    # 角上放射的折痕
     P = P + N * (.0085 * (ray ** 2.2 - .35) * np.exp(-((dd - .09) / .085) ** 2))[:, None]
-    P = soft.crease(P, F, uv, .0085, .135, seed, (1.0, 2.3), .13, .75)
-    P = soft.crease(P, F, uv, .0034, .050, seed + 1, (1, 1.6), .18, .55)
+    P = soft.crease(P, F, uv, .0070, .150, seed, (1.0, 2.6), .30, .70)
+    P = soft.crease(P, F, uv, .0022, .060, seed + 1, (1, 2.6), .34, .50)
     P = soft.apply(M, P)
     soft.put(m, P, F, uv, nt, "quilt_film")
     nb = soft.edge_count(F, nt)
@@ -211,17 +211,21 @@ def buckle(m, M, mat="chair_black"):
 
 
 # 棉布：先是几道拉长的褶，再是细碎的
+LIGHT = (dict(amp=.0016, size=.060, seed=3, stretch=(1, 2.0), sharp=.30, keep=.5),)
 COTTON = (dict(amp=.0055, size=.110, seed=3, stretch=(1, 2.2), sharp=.12, keep=.60), dict(amp=.0022, size=.045, seed=4, stretch=(1.4, 1), sharp=.16, keep=.45))
 
 
-def tossed(W):
-    """随手摊在床上的外套：一只袖子压在下面，另一只伸开，下摆折上来一截"""
-    W = soft.bend_over(W, (.22, 0), (-.10, -1), 176, .016)
-    W = soft.bend_over(W, (0, -.27), (-1, .12), 172, .018)
+def dropped(W, a=.030, kx=.66, ky=.80):
+    """脱下来随手一丢：衣身往中间收成几道长褶，一只袖子搭在胸前，另一只伸出去，下摆翻起一角"""
+    W = soft.bend_over(W, (.235, 0), (-.16, -1), 174, .008)
     x, y = W[:, 0].copy(), W[:, 1].copy()
-    W[:, 0] = x * .74 + .020 * np.sin(y * 11)
-    W[:, 1] = y * .78 + .018 * np.sin(x * 13 + 1)
-    W[:, 2] += .034 * np.sin(x * 17 + 1.7 * np.sin(y * 7)) + .026 * np.sin(y * 15 + x * 6) + .050
+    body = np.exp(-(x / .30) ** 4)
+    sx = kx + (.90 - kx) * (1 - body)                      # 袖子少收一点
+    W[:, 0] = x * sx + .016 * np.sin(y * 11 + 1)
+    W[:, 1] = y * ky + .018 * np.sin(x * 12 + 1)
+    u = x + .30 * y + .030 * np.sin(y * 8 + 1) + .012 * np.sin(y * 21)
+    v = y - .35 * x + .030 * np.sin(x * 9)
+    W[:, 2] += a * (np.sin(u * 6.283 / .105) * (.35 + .65 * np.sin(y * 6.5 + 2.2 * np.sin(x * 5)) ** 2) + .55 * np.sin(v * 6.283 / .150 + 1) * np.sin(x * 8 + 2) ** 2) + a * 1.2
     return W
 
 
@@ -352,10 +356,24 @@ def bagged_bowl(m, M, r=.084, h=.059):
         rl = lo + (r - lo) * .52 - .0016
         m.lathe([(rl, lv + .0012), (rl - .003, lv), (0, lv)], "soup", 40)
         rng = np.random.default_rng(3)
-        for k in range(20):
-            a, q = rng.uniform(0, 6.28), rl * rng.uniform(.1, .72)
-            P = [(q * math.cos(a) + rng.uniform(-.022, .022), q * math.sin(a) + rng.uniform(-.022, .022), lv + rng.uniform(-.0005, .0040)) for _ in range(4)]
-            m.tube(spline(P, 3), .0016, "noodle", 5)
+        for k in range(46):                            # 剩的面条：细长、带卷，半浮在汤面上，绕成几团
+            g = k % 4
+            c = np.array(((-.022, .012), (.020, .018), (.006, -.024), (-.004, .004))[g])
+            a, q, tw = rng.uniform(0, 6.28), rng.uniform(.008, .030), rng.choice((-1, 1)) * rng.uniform(.8, 1.5)
+            P = []
+            for i in range(9):
+                t = a + tw * i * .42
+                x, y = c[0] + q * math.cos(t) * (1 + .12 * math.sin(i * 2.3 + k)) + .0016 * math.sin(i * 2.9 + k), c[1] + q * math.sin(t) * .8 + .0016 * math.cos(i * 3.1 + k)
+                e = math.hypot(x, y)
+                if e > rl - .004:
+                    x, y = x * (rl - .004) / e, y * (rl - .004) / e
+                P.append((x, y, lv + .0006 + .0030 * max(0, math.sin(i * .9 + k * 1.7)) * (1 - g * .15) - (.0022 if i in (0, 8) else 0)))
+            m.tube(spline(P, 3), .00115, "noodle", 5)
+        for k in range(14):                            # 葱花
+            a, q = rng.uniform(0, 6.28), rl * rng.uniform(.15, .92)
+            with m.under(at(q * math.cos(a), q * math.sin(a), lv + .0008) @ rot("X", rng.uniform(-25, 25)) @ rot("Z", rng.uniform(0, 180))):
+                ro = rng.uniform(.0016, .0026)
+                m.lathe([(ro, 0), (ro, .0022), (ro * .72, .0022), (ro * .72, 0)], "scallion", 9)
         for k in range(9):
             a, q = rng.uniform(0, 6.28), rl * rng.uniform(.2, .8)
             m.lathe([(0, .0009), (rng.uniform(.002, .005), .0005)], "chili", 10, (q * math.cos(a), q * math.sin(a), lv + .0004))
@@ -529,10 +547,23 @@ def small_tray(m, M):
         m.add(V, [(r * n + k, r * n + (k + 1) % n, (r + 1) * n + (k + 1) % n, (r + 1) * n + k) for r in range(3) for k in range(n)] + [tuple(range(n))[::-1], tuple(3 * n + k for k in range(n))], "mint_green", False)
         m.tube([(p[0], p[1], h) for p in o], .0021, "mint_green", 6, closed=True)
         rng = np.random.default_rng(8)
-        for k in range(6):
-            with m.under(at(rng.uniform(-.036, .036), rng.uniform(-.024, .024), .010 + .003 * k) @ rot("Z", rng.uniform(0, 180)) @ rot("X", rng.uniform(-25, 25))):
-                m.prism([(-.010, -.006), (.010, -.006), (.010, 0), (.0, .0065), (-.010, 0)], .0065, "black", .0008)
-                m.tube([(-.006, -.006, .003), (-.007, -.020, .004), (0, -.025, .004), (.007, -.020, .004), (.006, -.006, .003)], .0008, "chrome", 5)
+        for k, (x, y, z, rz, rx) in enumerate(((-.034, -.020, .009, 12, 4), (.004, -.024, .009, 74, -6), (.036, -.014, .009, 160, 3), (-.030, .022, .009, 205, -4), (.010, .022, .010, 118, 8), (-.006, -.002, .021, 40, 14), (.030, .016, .018, 285, -12))):
+            fold_clip(m, at(x, y, z) @ rot("Z", rz) @ rot("X", rx), .025 if k % 3 else .019, flat=k % 2 == 0)
+
+
+def fold_clip(m, M, w=.025, flat=False):
+    """黑色燕尾夹：一片弯成三角形的钢皮，夹口卷边，两只钢丝手柄，一只可以贴回夹身"""
+    s = w / .025
+    prof = [(.0150, .0004), (.0146, .0012), (.0100, .0018), (.0040, .0042), (.0006, .0060), (0, .0054), (0, -.0054), (.0006, -.0060), (.0040, -.0042), (.0100, -.0018), (.0146, -.0012), (.0150, -.0004)]
+    with m.under(M):
+        m.sheet_grid(np.array([[((u - .5) * w, y * s, z * s) for u in (0, .25, .5, .75, 1)] for y, z in prof], float), "black", .0006)
+        for sg in (-1, 1):
+            m.tube([(-w * .32, .0146 * s, sg * .0012 * s), (w * .32, .0146 * s, sg * .0012 * s)], .0011 * s, "black", 7)
+            back = flat and sg > 0                                            # 贴着夹身翻回去，或者朝前张开
+            d = np.array((0, -.90, .22 * sg)) if back else np.array((0, .96, .26 * sg))
+            o = np.array((0, .0146 * s, sg * .0014 * s))
+            p = [(-.30, 0), (-.28, .006), (-.13, .013), (-.15, .019), (-.20, .024), (-.13, .0285), (0, .0295), (.13, .0285), (.20, .024), (.15, .019), (.13, .013), (.28, .006), (.30, 0)]
+            m.tube(spline([tuple(o + np.array((q * w, 0, 0)) + d * t * s * (.84 if back else 1)) for q, t in p], 3), .00062 * s, "chrome", 6)
 
 
 def laptop_stand(m, M, h=.17):

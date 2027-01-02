@@ -200,7 +200,7 @@ async function start() {
       b /= 4;
     }
     b = Math.max(b, 1e-5);
-    return 1.3 * THREE.MathUtils.clamp(Math.pow(NORMAL / b, b < NORMAL ? 0.78 : 0.3), 0.6, 45);
+    return 1.3 * THREE.MathUtils.clamp(Math.pow(NORMAL / b, b < NORMAL ? 0.78 : 0.3), 0.6, 58);
   }
   function frame(now: number) {
     const raw = (now - last) / 1000;
