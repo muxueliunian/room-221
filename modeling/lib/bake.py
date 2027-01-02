@@ -468,7 +468,7 @@ def shrink(a, n):
 GAMMA = 3.5                               # 明暗图的编码，比常见的 2.2 更照顾暗处，关灯后放大看也不会出现色块；网页 light.ts 里要一致
 
 
-def save_gray(x, path, q=90):
+def save_gray(x, path, q=94):
     Image.fromarray((np.clip(x, 0, 1) * 255 + .5).astype("uint8")).save(path, quality=q, method=6)
 
 
@@ -483,7 +483,7 @@ def save_light(a, name, out, full):
     f = os.path.join(out, f"light_{name}.webp")
     save_gray(e(L_), f)
     if n > 2048:
-        save_gray(e(shrink(L_[..., None], 2048)[..., 0]), f.replace(".webp", "_2k.webp"), 84)
+        save_gray(e(shrink(L_[..., None], 2048)[..., 0]), f.replace(".webp", "_2k.webp"), 90)
     c = shrink(a, 512)
     c = c / np.maximum(c.max(2, keepdims=True), 1e-7)
     Image.fromarray((np.clip(c, 0, 1) * 255 + .5).astype("uint8")).save(os.path.join(out, f"tint_{name}.webp"), quality=74, method=6)
@@ -554,12 +554,12 @@ def bake_static(L, objects, groups, a, man, st):
         st.start(f"{NAMES[g]}：脏旧痕迹")
         j = joined(groups[g])
         ids = bake_ids(j, a.size)
-        if not st.get(g + ".age"):
-            age = np.where((ids > 0)[..., None], bake_age(j, a.size), 1).astype("f4")
-            Image.fromarray((np.clip(age / 2, 0, 1) ** .5 * 255 + .5).astype("uint8")).save(os.path.join(a.out, f"age_{g}.webp"), quality=86, method=6)
-            if a.size > 2048:
-                Image.fromarray((np.clip(shrink(age, 2048) / 2, 0, 1) ** .5 * 255 + .5).astype("uint8")).save(os.path.join(a.out, f"age_{g}_2k.webp"), quality=84, method=6)
-            del age
+        fa = os.path.join(a.work, f"age_{g}.npy")
+        if st.get(g + ".age") and os.path.exists(fa):
+            age = np.load(fa)
+        else:
+            age = np.where((ids > 0)[..., None], bake_age(j, a.size), 1).astype("f2")
+            np.save(fa, age)
             st.end(g + ".age")
         pos = bake_pos(j, min(a.size, 2048))
         raws, total = {}, np.zeros((a.size, a.size, 3), "f4")
@@ -606,11 +606,19 @@ def bake_static(L, objects, groups, a, man, st):
             y = np.where(wt[..., None] > 1e-3, acc / np.maximum(wt, 1e-3)[..., None], y)
             x = clean(read_exr(f + "_raw.exr", n), read_exr(f + "_dn.exr", n), *prep[n])
             man["layers"].setdefault(name, {})[g] = save_light((x + y).astype("f4"), f"{g}_{name}", a.out, n)
+        # 埋住的面积的灰最重，拼缝里露出来也是黑线，同样抄旁边的
+        i2, good, _, near = prep[a.size]
+        age = np.where(((i2 > 0) & ~good)[..., None], age[near[0], near[1]], age).astype("f4")
+        for tag, px in (("", a.size), ("_2k", 2048)):
+            if tag == "" or a.size > px:
+                Image.fromarray((np.clip(shrink(age, px) / 2, 0, 1) ** .5 * 255 + .5).astype("uint8")).save(os.path.join(a.out, f"age_{g}{tag}.webp"), quality=88, method=6)
+        del age, prep
         bpy.data.objects.remove(j)
         for o in groups[g]:
             o.hide_render = False
         st.t = time.time()
         st.end(g, {name: man["layers"][name][g] for name in raws})
+        os.remove(fa)
         for name in raws:                                     # 这张图集好了，中间的大图可以删掉，省硬盘
             for t in ("_raw", "_dn", "_iraw", "_idn"):
                 os.remove(os.path.join(a.work, f"lm_{g}_{name}{t}.exr"))
