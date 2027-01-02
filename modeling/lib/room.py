@@ -144,11 +144,17 @@ def fixtures(L):
     m.done()
 
     m = Mesh("Switches", props=dict(kind="switch", label="开关"))
-    for sx in (-.37, -.46):                                              # 照片 9：通道口墙上的两个旋钮开关
-        fx.switch(m, at(sx, L.y0, 1.37), 1, True)
-    fx.switch(m, at(.575, 0, 1.42) @ rot("Z", 180), 1)                    # 照片 1：阳台门右侧
-    fx.switch(m, at(L.pw, L.py0 + .62, 1.375) @ rot("Z", -90), 1)          # 照片 8：鞋架上方
+    # 照片 9：通道口墙上的两个旋钮（风扇调速）；照片 1：阳台门右侧；照片 8：鞋架上方；厕所门边那个照片里没拍到，是补的
+    keys = [("Knob_1", at(-.37, L.y0, 1.37), True, "风扇旋钮"), ("Knob_2", at(-.46, L.y0, 1.37), True, "风扇旋钮"), ("Rocker_Room", at(.575, 0, 1.42) @ rot("Z", 180), False, "日光灯开关"),
+            ("Rocker_Passage", at(L.pw, L.py0 + .62, 1.375) @ rot("Z", -90), False, "通道灯开关"), ("Rocker_Bath", at(L.pw, L.bdoor1 + .085, 1.33) @ rot("Z", -90), False, "厕所灯开关")]
+    for n, M, round_, label in keys:
+        fx.switch(m, M, 1, round_, "plate")
     m.done()
+    for n, M, round_, label in keys:
+        ax = M.to_3x3() @ __import__("mathutils").Vector((0, 1, 0) if round_ else (1, 0, 0))
+        k = Mesh(n, tuple((M @ at(0, .0085, 0)).translation), dict(kind="knob" if round_ else "switch", label=label, spin=[round(v, 4) for v in ax]))
+        fx.switch(k, M, 1, round_, "key")
+        k.done()
 
     m = Mesh("Pipes_Wires")
     # 通道口上方的白色水管，带管卡

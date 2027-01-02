@@ -232,10 +232,15 @@ def shoe(m, M, upper="shoe_white", sole="sole", out="rubber", accent=None, toe=N
                 m.warp(i0, slope)
 
 
+def one(x, y, deg, sd, gap=.105, z=0.0, skew=4):
+    """一双里的一只放在哪：sd 为 -1 左脚、1 右脚"""
+    M = at(x, y, z) @ rot("Z", deg) @ at(sd * gap / 2, sd * .006, 0) @ rot("Z", -sd * skew)
+    return M @ (__import__("mathutils").Matrix.Scale(-1, 4, (1, 0, 0)) if sd < 0 else at(0, 0, 0))
+
+
 def pair(m, x, y, deg, gap=.105, z=0.0, skew=4, **kw):
     for sd in (-1, 1):
-        M = at(x, y, z) @ rot("Z", deg) @ at(sd * gap / 2, sd * .006, 0) @ rot("Z", -sd * skew)
-        shoe(m, M @ (__import__("mathutils").Matrix.Scale(-1, 4, (1, 0, 0)) if sd < 0 else at(0, 0, 0)), **kw)
+        shoe(m, one(x, y, deg, sd, gap, z, skew), **kw)
 
 
 def _slide_field(X, Y, Z):
@@ -268,14 +273,15 @@ def _slide_field(X, Y, Z):
     return f.astype("f4")
 
 
-def slide(m, M, mat="eva_crackle", tread="eva", bumps=True):
+def slide(m, M, mat="eva_crackle", tread="eva_crackle", bumps=True):
     """一体发泡厚底拖鞋，整面细碎的凹凸纹"""
     V, F = solid("slide_v2", _slide_field, (-.068, -.160, -.004), (.068, .160, .096), .0025, 4200, "6")
     c, a = V[F].mean(1), np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]])
-    bed = (a[:, 2] > .55 * np.linalg.norm(a, axis=1)) & (c[:, 2] < .036) & (c[:, 2] > .012)      # 脚床是光的
+    bed = (a[:, 2] > .55 * np.linalg.norm(a, axis=1)) & (c[:, 2] < .036) & (c[:, 2] > .012)
     with m.under(M):
-        m.raw(V, F[~bed], mat, True)
-        m.raw(V, F[bed], tread, True)
+        m.raw(V, F[~bed] if tread != mat else F, mat, True)
+        if tread != mat:
+            m.raw(V, F[bed], tread, True)
 
 
 COURT = dict(bulk=1.34, upper="shoe_white", sole="shoe_white", out="sole", accent="dark_grey", lining="lining")

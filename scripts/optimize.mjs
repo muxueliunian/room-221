@@ -4,7 +4,7 @@
 import { cpSync, existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
-import { Logger, NodeIO } from '@gltf-transform/core';
+import { Logger, NodeIO, PropertyType } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { dedup, meshopt, prune, simplifyPrimitive, weld } from '@gltf-transform/functions';
 import { MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
@@ -20,7 +20,7 @@ const stop = (msg) => {
   console.error(`停止：${msg}\n${out} 没有改动。`);
   process.exit(1);
 };
-for (const f of [raw, join(web, 'manifest.json'), ...['room', 'small', 'wet'].map((n) => join(web, `light_${n}.webp`))]) {
+for (const f of [raw, join(web, 'manifest.json'), join(web, 'probes.bin'), ...['room', 'small', 'wet', 'move'].map((n) => join(web, `age_${n}.webp`))]) {
   if (!existsSync(f) || statSync(f).size < 1000) stop(`缺少 ${f}，请先完整运行一次 modeling/build.py`);
 }
 await Promise.all([MeshoptEncoder.ready, MeshoptSimplifier.ready]);
@@ -34,7 +34,8 @@ async function pack(mm, file, lite) {
   const root = doc.getRoot();
   const tris = () => root.listMeshes().flatMap((m) => m.listPrimitives()).reduce((n, p) => n + p.getIndices().getCount() / 3, 0);
 
-  await doc.transform(dedup(), weld());
+  // 材质不合并：底色在网页里才贴上，不同的材质在这里可能长得一样
+  await doc.transform(dedup({ propertyTypes: [PropertyType.ACCESSOR, PropertyType.MESH, PropertyType.TEXTURE] }), weld());
   const before = tris();
   for (const mesh of root.listMeshes()) {
     for (const prim of mesh.listPrimitives()) {
@@ -81,18 +82,30 @@ const man = JSON.parse(readFileSync(manPath, 'utf8'));
 man.modelBytes = statSync(file).size;
 man.modelBytesLite = statSync(lite).size;
 man.triangles = Math.round(after);
-writeFileSync(manPath, JSON.stringify(man, null, 1) + '\n');
+writeFileSync(manPath, JSON.stringify(man) + '\n');
 
-// 检查：细节贴图齐全、门的名字对得上、模型能重新读出来
-for (const n of new Set([...Object.values(man.details).map((d) => d.n), 'smudge', 'wear'])) {
-  if (!existsSync(join(web, 'detail', `${n}.webp`))) stop(`缺少细节贴图 ${n}`);
+// 检查：每层光照、表面贴图齐全，门、灯、开关、能动的东西名字对得上，模型能重新读出来
+const has = (f) => (existsSync(join(web, f)) && statSync(join(web, f)).size > 60) || stop(`缺少 ${f}，或者是空文件`);
+for (const [l, atlases] of Object.entries(man.layers)) {
+  for (const a of Object.keys(atlases)) {
+    has(`light_${a}_${l}.webp`);
+    has(`tint_${a}_${l}.webp`);
+  }
 }
-if (man.lightSize > 2048 && !existsSync(join(web, 'light_room_2k.webp'))) stop('缺少手机用的小号光照贴图');
+for (const l of ['sky', 'sun', 'tube1', 'tube2', 'passage', 'bath', 'screens']) if (!man.layers[l]) stop(`缺少灯光层 ${l}`);
+for (const [n, q] of Object.entries(man.sets)) {
+  for (const t of ['', '_s']) {
+    has(`detail/${n}${t}.webp`);
+    if (q.color) has(`detail/${n}_c${t}.webp`);
+  }
+}
+if (man.lightSize > 2048) for (const a of ['room', 'small', 'wet']) has(`age_${a}_2k.webp`);
 const { MeshoptDecoder } = await import('meshoptimizer');
 await MeshoptDecoder.ready;
 const back = await new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder }).readBinary(gunzipSync(readFileSync(file)));
 const names = new Set(back.getRoot().listNodes().map((n) => n.getName()));
-for (const d of man.doors) if (!names.has(d.node)) stop(`模型里没有 ${d.node}`);
+const needed = [...man.doors.map((d) => d.node), ...man.bodies.flatMap((d) => [d.node, ...d.weld]), ...Object.keys(man.cloths), 'Rocker_Room', 'Rocker_Passage', 'Rocker_Bath', 'Knob_1', 'Knob_2', 'Fan_1_Blades', 'Fan_2_Blades'];
+for (const n of needed) if (!names.has(n)) stop(`模型里没有 ${n}`);
 
 // 整体替换：先写到旁边，再改名
 const next = `${out}.new`;

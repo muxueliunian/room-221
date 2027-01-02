@@ -1,9 +1,9 @@
 """所有贴图都由程序生成，不使用任何照片。"""
-import json
 import math
 import os
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
+from . import surfaces
 
 rng = np.random.default_rng(221)
 
@@ -37,134 +37,31 @@ def img(a):
     return Image.fromarray(np.clip(a, 0, 255).astype("uint8"))
 
 
-def plaster():
-    a = flat(512, 512, (226, 227, 226))
-    return img(a + noise(512, 512, 3, 5)[..., None] * 5)
-
-
-def floor_tile(c=(206, 195, 175)):
-    n = 512
-    a = flat(n, n, c) + noise(n, n, 4, 4)[..., None] * 4 + rng.normal(0, 1.2, (n, n, 1))
-    a[:1], a[-1:], a[:, :1], a[:, -1:] = (128, 114, 92), (128, 114, 92), (128, 114, 92), (128, 114, 92)
-    return img(a)
-
-
-def terrazzo():
-    """水磨石地砖：大小两类圆钝的石子，疏密照照片 5、7"""
-    n, k = 2048, 4
-    im = img(flat(n, n, (226, 225, 222)) + noise(n, n, 6, 4)[..., None] * 3)
-    d = ImageDraw.Draw(im)
-    big = [((44, 45, 49), 15, 26), ((68, 74, 88), 6, 22), ((66, 106, 164), 13, 20)]
-    small = [((192, 160, 112), 90, 10), ((134, 74, 52), 80, 8), ((152, 152, 154), 45, 9), ((70, 104, 156), 22, 10), ((60, 58, 58), 60, 6), ((214, 190, 150), 50, 7)]
-    placed = []
-    for grp, gapk in ((big, 5.2), (small, 1.7)):
-        for c, count, r in grp:
-            for _ in range(count):
-                for _t in range(40):
-                    x, y = rng.uniform(0, n, 2)
-                    q = r * 1.42 * rng.uniform(.7, 1.35)
-                    if all(min(abs(x - a), n - abs(x - a)) ** 2 + min(abs(y - b), n - abs(y - b)) ** 2 > ((q + e) * (gapk * .8 if e > 20 and q > 20 else 1.2)) ** 2 for a, b, e in placed):
-                        break
-                placed.append((x, y, q))
-                m = int(rng.integers(5, 8))
-                an = (np.arange(m) + rng.uniform(-.28, .28, m)) * 2 * math.pi / m
-                rr = q * rng.uniform(.75, 1.15, m)
-                th, sx = rng.uniform(0, 3.14), rng.uniform(.55, .85)
-                px, py = rr * np.cos(an), rr * np.sin(an) * sx
-                p = np.stack([px * math.cos(th) - py * math.sin(th), px * math.sin(th) + py * math.cos(th)], 1)
-                for _s in range(2):      # 切角两次，边角变圆
-                    nx = np.roll(p, -1, 0)
-                    p = np.stack([p * .78 + nx * .22, p * .22 + nx * .78], 1).reshape(-1, 2)
-                j = rng.uniform(.9, 1.1)
-                for ox in (-n, 0, n):
-                    for oy in (-n, 0, n):
-                        if -60 < x + ox < n + 60 and -60 < y + oy < n + 60:
-                            d.polygon([(x + ox + u, y + oy + v) for u, v in p], fill=tuple(int(min(255, z * j)) for z in c))
-    im = im.filter(ImageFilter.GaussianBlur(.8))
-    d = ImageDraw.Draw(im)
-    for i in range(k + 1):
-        p = min(i * n // k, n - 2)
-        d.line([(p, 0), (p, n)], fill=(166, 163, 157), width=4)
-        d.line([(0, p), (n, p)], fill=(166, 163, 157), width=4)
-    return im.resize((1024, 1024), Image.LANCZOS)
-
-
-def small_white_tile():
-    n = 384
-    a = flat(n, n, (232, 233, 234))
-    c = n // 3
-    y, x = np.mgrid[0:n, 0:n]
-    e = np.minimum(np.minimum(x % c, c - x % c), np.minimum(y % c, c - y % c))
-    a -= (np.exp(-e / 1.6) * 15)[..., None]
-    inner = np.abs(e - 16)
-    a -= (np.exp(-inner / 2.2) * 4)[..., None]
-    return img(a)
-
-
-def wall_tile(c, grout=(214, 214, 206)):
-    w, h = 512, 256
-    a = flat(h, w, c) + noise(h, w, 5, 4)[..., None] * 4
-    a[:1], a[-1:], a[:, :1], a[:, -1:] = grout, grout, grout, grout
-    return img(a)
-
-
-def dado_tile():
-    a = flat(256, 512, (214, 216, 217)) + noise(256, 512, 3, 3)[..., None] * 2
-    a[:, :1], a[:, -1:] = (196, 197, 197), (196, 197, 197)
-    a[:1], a[-1:] = (196, 197, 197), (196, 197, 197)
-    return img(a)
-
-
-def laminate(c, amp=7):
-    n = 512
-    s = noise(n, n, 2, 5, (40, 1))
-    s2 = noise(n, n, 3, 3, (6, 1))
-    return img(flat(n, n, c) + (s * amp + s2 * amp * .5)[..., None])
-
-
-def planks():
-    w, h = 512, 512
-    out = np.zeros((h, w, 3))
-    k = 4
-    for i in range(k):
-        c = np.array((112, 72, 48)) * rng.uniform(.82, 1.12)
-        band = flat(h // k, w, c) + (noise(h // k, w, 3, 4, (1, 5)) * 14)[..., None]
-        band[:3] *= .35
-        out[i * h // k:(i + 1) * h // k] = band
-    return img(out)
-
-
-def light_wood():
-    n = 512
-    return img(flat(n, n, (224, 205, 172)) + (noise(n, n, 3, 4, (1, 12)) * 9)[..., None])
-
-
 def stripes():
     """毛巾：浅米底，红黄紫橙绿横条"""
-    h, w = 512, 128
+    h, w = 1024, 64
     a = flat(h, w, (232, 226, 206))
     cols = [(196, 58, 74), (226, 204, 84), (110, 62, 128), (228, 160, 112), (186, 208, 112)]
     step = h / 10
     for i in range(10):
         y = int(i * step + step * .3)
         a[y:y + int(step * .36)] = cols[i % 5]
-    a += rng.normal(0, 6, (h, w, 1))
-    return img(a).filter(ImageFilter.GaussianBlur(.6))
+    return img(a).filter(ImageFilter.GaussianBlur(.8))
 
 
 def plaid_blanket():
-    n = 512
+    n = 1024
     a = flat(n, n, (214, 192, 160))
     y, x = np.mgrid[0:n, 0:n]
-    A, B = (x // 128) % 2, (y // 128) % 2
+    A, B = (x // 256) % 2, (y // 256) % 2
     a[(A == 1) & (B == 1)] = (92, 34, 40)
     m = (A ^ B) == 1
-    st = ((x + y) // 5) % 2 == 0
+    st = ((x + y) // 8) % 2 == 0
     a[m & st] = (158, 104, 90)
-    for p in range(0, n, 128):
-        a[p + 62:p + 66] = (236, 224, 200)
-        a[:, p + 62:p + 66] = (236, 224, 200)
-    return img(a + rng.normal(0, 7, (n, n, 1)))
+    for p in range(0, n, 256):
+        a[p + 124:p + 132] = (236, 224, 200)
+        a[:, p + 124:p + 132] = (236, 224, 200)
+    return img(a).filter(ImageFilter.GaussianBlur(.7))
 
 
 def sheet_teal():
@@ -186,15 +83,16 @@ def sheet_teal():
 
 def plaid_blue():
     """偏灰的蓝格床单：细密的小格，隔一段一道白线"""
-    n = 512
+    n, q = 1024, 2
     a = flat(n, n, (109, 118, 136))
-    x = np.arange(n)
+    x = np.arange(n) // q
     b = np.where((x // 16) % 2 == 0, 5.0, -5.0) + np.where((x // 64) % 2 == 0, 7.0, -4.0)
     a += (b[None, :, None] + b[:, None, None]) * .8
     for p, w, k in ((40, 6, .55), (54, 2, .35), (168, 2, .30), (296, 6, .55), (310, 2, .35), (424, 2, .30)):
+        p, w = p * q, w * q
         a[p:p + w] += (np.array((214, 220, 228)) - a[p:p + w]) * k
         a[:, p:p + w] += (np.array((214, 220, 228)) - a[:, p:p + w]) * k
-    return img(a + rng.normal(0, 4, (n, n, 1)))
+    return img(a)
 
 
 def tent_gauze():
@@ -408,148 +306,6 @@ def granite():
     return img(flat(128, 128, (112, 104, 100)) + rng.normal(0, 26, (128, 128, 1)))
 
 
-def cardboard():
-    return img(flat(256, 256, (168, 128, 86)) + noise(256, 256, 2, 4, (1, 14))[..., None] * 6)
-
-
-def normal(h, strength):
-    """高度图 -> 法线贴图（可平铺）"""
-    dx = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) * strength
-    dy = (np.roll(h, 1, 0) - np.roll(h, -1, 0)) * strength
-    n = np.stack([-dx, -dy, np.ones_like(h)], -1)
-    n /= np.linalg.norm(n, axis=2, keepdims=True)
-    return img((n * .5 + .5) * 255)
-
-
-def n_weave():
-    n, c = 256, 8
-    y, x = np.mgrid[0:n, 0:n]
-    o = ((x // c + y // c) % 2) == 0
-    h = np.where(o, np.sin((x % c + .5) / c * math.pi) * (.7 + .3 * np.sin((y % c + .5) / c * math.pi)), np.sin((y % c + .5) / c * math.pi) * (.7 + .3 * np.sin((x % c + .5) / c * math.pi)))
-    return normal(h + noise(n, n, 6, 3) * .5, 1.1)
-
-
-def n_terry():
-    n = 256
-    h = np.zeros((n, n))
-    y, x = np.mgrid[-4:5, -4:5]
-    k = np.exp(-(x * x + y * y) / 5.0)
-    for _ in range(3400):
-        a, b = rng.integers(0, n, 2)
-        h[np.ix_(np.arange(a - 4, a + 5) % n, np.arange(b - 4, b + 5) % n)] = np.maximum(h[np.ix_(np.arange(a - 4, a + 5) % n, np.arange(b - 4, b + 5) % n)], k * rng.uniform(.5, 1))
-    return normal(h, 3.4)
-
-
-def n_knit():
-    n, w, hh = 256, 16, 12
-    y, x = np.mgrid[0:n, 0:n * 1]
-    u = (x % w) / w - .5
-    v = ((y + np.abs(u) * 18) % hh) / hh
-    h = np.sin(v * math.pi) * (1 - np.abs(np.abs(u) - .25) * 2.6)
-    return normal(h, 1.6)
-
-
-def n_powder():
-    return normal(noise(256, 256, 40, 2), .55)
-
-
-def n_plaster():
-    return normal(noise(512, 512, 5, 6) + (rng.random((512, 512)) > .9985) * .25, 1.0)
-
-
-def n_wood():
-    return normal(noise(512, 512, 3, 4, (48, 1)) * .8, .8)
-
-
-def n_wrinkle():
-    n = 512
-    a, b = noise(n, n, 3, 4), noise(n, n, 4, 4)
-    return normal(1 - np.abs(a) ** .6 + .5 * (1 - np.abs(b) ** .7), 3.2)
-
-
-def n_leather():
-    n = 256
-    p = rng.uniform(0, n, (420, 2))
-    y, x = np.mgrid[0:n, 0:n]
-    d1 = np.full((n, n), 1e9)
-    d2 = np.full((n, n), 1e9)
-    for a, b in p:
-        dx, dy = np.abs(x - a), np.abs(y - b)
-        d = np.minimum(dx, n - dx) ** 2 + np.minimum(dy, n - dy) ** 2
-        d2 = np.where(d < d1, d1, np.minimum(d2, d))
-        d1 = np.minimum(d1, d)
-    return normal(np.clip((np.sqrt(d2) - np.sqrt(d1)) / 3, 0, 1), 1.0)
-
-
-def n_rib():
-    """罗纹：袖口、下摆、裤腰"""
-    n = 256
-    x = np.arange(n)
-    h = np.abs(np.sin(x * math.pi / 32))[None].repeat(n, 0) ** .6
-    return normal(h + noise(n, n, 20, 2) * .12, 2.0)
-
-
-def n_cloth():
-    """哑光尼龙/斜纹布：细斜纹 + 揉过的细褶"""
-    n = 512
-    y, x = np.mgrid[0:n, 0:n]
-    h = np.sin((x + y) * 2 * math.pi / 8) * .16 + noise(n, n, 5, 4) * 2.6 + np.abs(noise(n, n, 7, 3)) * 2.2
-    return normal(h, 1.0)
-
-
-def n_tread():
-    """梯子踏板的凸起花纹"""
-    n, c = 256, 64
-    h = np.zeros((n, n))
-    y, x = np.mgrid[0:n, 0:n]
-    for i in range(4):
-        for j in range(4):
-            cx, cy = i * c + c / 2, j * c + c / 2
-            s = 1 if (i + j) % 2 else -1
-            u, v = ((x - cx) + s * (y - cy)) / 1.414, ((x - cx) - s * (y - cy)) / 1.414
-            h = np.maximum(h, np.clip(1.25 - np.sqrt((u / 24) ** 2 + (v / 7) ** 2), 0, .5) * 2)
-    return normal(h, 2.0)
-
-
-def n_smooth():
-    return normal(noise(256, 256, 8, 3), .35)
-
-
-def wear():
-    """乘在纯色上的轻微脏旧"""
-    n = 512
-    a = flat(n, n, (246, 246, 245)) + (noise(n, n, 4, 5) * 7 + noise(n, n, 14, 3) * 3)[..., None]
-    im = img(a)
-    return im.filter(ImageFilter.GaussianBlur(.5))
-
-
-def smudge():
-    """粗糙度图（绿色通道）：手印、擦过的水痕、细划痕。亮=更粗糙"""
-    n = 1024
-    a = np.clip(.86 + noise(n, n, 3, 5) * .30 + noise(n, n, 14, 3) * .10, 0, 1)
-    im = Image.fromarray((a * 255).astype("uint8"))
-    d = ImageDraw.Draw(im)
-    r = np.random.default_rng(17)
-    for _ in range(260):                        # 细划痕
-        x, y, q, l = r.uniform(0, n), r.uniform(0, n), r.uniform(0, 3.14), r.exponential(60) + 8
-        v = int(r.choice([150, 178, 250, 255]))
-        c = r.uniform(-.25, .25)
-        p = [(x + l * t * math.cos(q + c * t), y + l * t * math.sin(q + c * t)) for t in np.linspace(0, 1, 8)]
-        for ox in (-n, 0, n):
-            for oy in (-n, 0, n):
-                d.line([(u + ox, w + oy) for u, w in p], fill=v, width=1)
-    g = Image.new("L", (n, n), 0)               # 指印：几枚一组的椭圆，边缘带指纹弧线
-    d = ImageDraw.Draw(g)
-    for _ in range(16):
-        cx, cy, q = r.uniform(60, n - 60), r.uniform(60, n - 60), r.uniform(-.6, .6)
-        for k in range(int(r.integers(1, 5))):
-            x, y = cx + k * 24 * math.cos(q), cy + k * 24 * math.sin(q) + abs(k - 1.5) * 6
-            for z in range(11, 2, -2):
-                d.ellipse([x - z * .8, y - z * 1.25, x + z * .8, y + z * 1.25], outline=int(r.uniform(60, 130)))
-    im = Image.composite(Image.new("L", (n, n), 140), im.filter(ImageFilter.GaussianBlur(.6)), g.filter(ImageFilter.GaussianBlur(1.0)))
-    return Image.merge("RGB", (im, im, im))
-
-
 def dusty(k0=.50):
     """积灰：灰黑色絮状灰尘盖在发黄的白色上"""
     n = 512
@@ -605,59 +361,6 @@ def box_side():
 
 
 # ---------- 2026-12-31 新照片里的东西 ----------
-def _slats(n, w, seed):
-    """竹席：横着的细篾条，每根宽 w 像素，按篾条给深浅，隔一段压一道棉线"""
-    r = np.random.default_rng(seed)
-    y, x = np.mgrid[0:n, 0:n]
-    i = y // w
-    return r, x, y, i, np.sin((y % w + .5) / w * math.pi)
-
-
-def bamboo():
-    n, w = 512, 8
-    r, x, y, i, e = _slats(n, w, 5)
-    tone = r.normal(0, 1, (n // w, 1))
-    fib = noise(n, n, 6, 4, (1, 24))
-    a = np.array((200, 163, 94.0)) + tone[i[:, 0]][..., None] * np.array((13, 13, 12)) + fib[..., None] * np.array((15, 15, 13))
-    a *= (.66 + .34 * e ** .5)[..., None]
-    for k in range(n // w):                     # 竹节：偶尔一道深色
-        for _ in range(r.integers(0, 2)):
-            c = r.integers(0, n - 6)
-            a[k * w + 1:(k + 1) * w - 1, c:c + 4] *= .78
-    t = np.abs((x % 256) - 128) < 3             # 棉线
-    a[t & ((i + x // 256) % 2 == 0)] = (212, 186, 122)
-    return img(a)
-
-
-def n_bamboo():
-    n, w = 256, 8
-    r, x, y, i, e = _slats(n, w, 5)
-    return normal(e ** .6 * 1.2 + noise(n, n, 4, 3, (1, 20)) * .25, 1.2)
-
-
-def _worm(n=256):
-    """拖鞋面上弯弯曲曲的凸纹"""
-    r = np.random.default_rng(9)
-    p, d1, d2 = r.uniform(0, n, (190, 2)), np.full((n, n), 1e9), np.full((n, n), 1e9)
-    y, x = np.mgrid[0:n, 0:n]
-    x, y = x + 5 * np.sin(y * 2 * math.pi * 6 / n), y + 5 * np.sin(x * 2 * math.pi * 5 / n)
-    for a, b in p:
-        dx, dy = np.abs(x - a) % n, np.abs(y - b) % n
-        d = np.hypot(np.minimum(dx, n - dx), np.minimum(dy, n - dy))
-        d2 = np.where(d < d1, d1, np.minimum(d2, d))
-        d1 = np.minimum(d1, d)
-    return np.clip((d2 - d1) / 4.5, 0, 1)
-
-
-def eva_crackle():
-    h = _worm()[..., None]
-    return img(np.array((228, 221, 203.0)) * h + np.array((190, 178, 152.0)) * (1 - h))
-
-
-def n_crackle():
-    return normal(_worm(), 1.8)
-
-
 def checks(c, k=16):
     """泡泡纱小方格"""
     n = 256
@@ -696,7 +399,7 @@ def floral_peach():
         for _ in range(4):
             x, y, t = cx + r.normal(0, 44), cy + r.normal(0, 44), r.uniform(0, 6.28)
             put(lambda ox, oy: d.line([x + ox, y + oy, x + 20 * math.cos(t) + ox, y + 20 * math.sin(t) + oy], fill=(142, 160, 124), width=5))
-    return im.resize((512, 512), Image.LANCZOS)
+    return im
 
 
 def quilt_film():
@@ -707,31 +410,6 @@ def quilt_film():
     g -= 34 * np.exp(-(np.abs(a - .05) / .05)) * np.clip(b + .55, 0, 1)
     g -= 15 * np.exp(-(np.abs(b + .1) / .035))
     return img(np.stack([g * .985, g * .995, g], -1))
-
-
-def n_crumple():
-    """揉过的塑料薄膜：一块块小平面，中间是尖的折线（可平铺）"""
-    n = 256
-    r = np.random.default_rng(17)
-    y, x = np.mgrid[0:n, 0:n] / n
-    h = np.zeros((n, n))
-    for k, amp in ((26, 1.0), (90, .45)):
-        P = r.uniform(0, 1, (k, 2))
-        G = r.normal(0, 1, (k, 2))
-        D = np.stack([np.minimum(abs(x - p[0]), 1 - abs(x - p[0])) ** 2 + np.minimum(abs(y - p[1]), 1 - abs(y - p[1])) ** 2 for p in P])
-        i = D.argmin(0)
-        dx, dy = (x - P[i, 0] + .5) % 1 - .5, (y - P[i, 1] + .5) % 1 - .5
-        d = np.sqrt(np.sort(D, 0)[:2])
-        h += amp * ((dx * G[i, 0] + dy * G[i, 1]) * 26 * np.clip((d[1] - d[0]) * k ** .5 * 2.2, 0, 1) + np.exp(-(d[1] - d[0]) * k ** .5 * 7) * 1.6)
-    return normal(h, .8)
-
-
-def n_twill():
-    """斜纹布：清楚的斜向纹路，没有大起伏"""
-    n = 256
-    y, x = np.mgrid[0:n, 0:n]
-    h = np.abs(np.sin((x + y) * math.pi / 16)) * .8 + np.sin(x * 2 * math.pi / 8) * .18
-    return normal(h + noise(n, n, 12, 2) * .12, .9)
 
 
 def box_black():
@@ -753,6 +431,80 @@ def box_black():
     d.rectangle([52, 668, 204, 690], fill=(206, 208, 210))
     d.polygon([(52, 690), (76, 668), (52, 668)], fill=(24, 25, 28))
     d.rectangle([64, 702, 192, 707], fill=(120, 124, 128))
+    return im
+
+
+def print_a():
+    """打印的复习资料：标题、正文、示意图、表格，黄色荧光笔和红笔圈画。字都是笔画一样的短线，读不出内容"""
+    w, h = 768, 1086
+    im = img(flat(h, w, (243, 242, 237)) + noise(h, w, 3, 3)[..., None] * 2.5)
+    d = ImageDraw.Draw(im)
+    r = np.random.default_rng(21)
+
+    def glyphs(x, y, x1, s, ink):
+        """一行像汉字的小方块笔画"""
+        while x < x1 - s:
+            if r.uniform() > .06:
+                for _ in range(int(r.integers(3, 6))):
+                    a, b = r.uniform(0, s * .86, 2)
+                    if r.uniform() < .55:
+                        d.line([x + a * .3, y + b, x + s * .55 + a * .3, y + b], fill=ink, width=max(1, int(s / 9)))
+                    else:
+                        d.line([x + a, y + b * .3, x + a, y + s * .5 + b * .35], fill=ink, width=max(1, int(s / 9)))
+            x += s * 1.06
+    d.rectangle([150, 424, 560, 444], fill=(250, 236, 120))
+    d.rectangle([64, 868, 420, 888], fill=(250, 236, 120))
+    glyphs(190, 62, 590, 28, (28, 28, 32))
+    glyphs(290, 104, 480, 13, (90, 90, 94))
+    y = 146
+    while y < 560:
+        para = y in (146, 300, 424)
+        glyphs(64 + (32 if para else 0), y, 704 if r.uniform() < .8 else r.uniform(300, 620), 15, (44, 44, 50))
+        y += 22
+    d.rectangle([84, 590, 380, 790], outline=(70, 70, 76), width=2)                 # 示意图
+    pts = [(104 + i * 6.4, 760 - 130 * math.exp(-((i - 21) / 9) ** 2) - 20 * math.sin(i / 5)) for i in range(41)]
+    d.line(pts, fill=(40, 60, 120), width=3)
+    d.line([104, 770, 366, 770], fill=(60, 60, 64), width=2)
+    d.line([104, 604, 104, 770], fill=(60, 60, 64), width=2)
+    for i in range(6):                                                                # 表格
+        d.line([430, 600 + i * 36, 700, 600 + i * 36], fill=(80, 80, 84), width=2)
+        if i < 5:
+            for k in range(3):
+                glyphs(440 + k * 90, 610 + i * 36, 440 + k * 90 + r.uniform(36, 76), 13, (54, 54, 60))
+    for k in range(4):
+        d.line([430 + k * 90, 600, 430 + k * 90, 780], fill=(80, 80, 84), width=2)
+    y = 824
+    while y < 1010:
+        glyphs(64, y, 704 if r.uniform() < .75 else r.uniform(260, 600), 15, (44, 44, 50))
+        y += 22
+    red = (196, 46, 44)
+    d.arc([420, 590, 540, 650], 20, 350, fill=red, width=3)
+    d.line([(150 + i * 9, 575 + 3 * math.sin(i * 1.3)) for i in range(34)], fill=red, width=3)
+    for k in range(7):
+        x0 = 600 + k * 15
+        d.line([(x0 + r.uniform(0, 12), 560 + r.uniform(0, 18)) for _ in range(4)], fill=red, width=2)
+    return im
+
+
+def print_b():
+    """横线本撕下来的一页：手写的笔记，蓝黑墨水，连笔，读不出内容"""
+    w, h = 768, 1086
+    im = img(flat(h, w, (242, 240, 230)) + noise(h, w, 3, 3)[..., None] * 3)
+    d = ImageDraw.Draw(im)
+    r = np.random.default_rng(22)
+    for y in range(96, 1060, 40):
+        d.line([0, y, w, y], fill=(176, 194, 214), width=2)
+    d.line([86, 0, 86, h], fill=(222, 160, 158), width=2)
+    for j, y in enumerate(range(96, 900, 40)):
+        x, end = 104 + (34 if j % 6 == 0 else 0), 700 if r.uniform() < .7 else r.uniform(260, 560)
+        ink = (34, 46, 96) if j % 9 else (170, 40, 40)
+        while x < end:
+            s = r.uniform(18, 25)
+            p = [(x + r.uniform(0, s), y - 5 - r.uniform(0, s)) for _ in range(int(r.integers(4, 7)))]
+            for a, b in zip(p[:-1], p[1:]):
+                q = ((a[0] + b[0]) / 2 + r.uniform(-4, 4), (a[1] + b[1]) / 2 + r.uniform(-4, 4))
+                d.line([a, q, b], fill=ink, width=2)
+            x += s + r.uniform(2, 7)
     return im
 
 
@@ -815,46 +567,59 @@ def deskmat():
     return im
 
 
-def n_net():
-    """网布：一格一格的孔"""
-    n, c = 256, 16
-    y, x = np.mgrid[0:n, 0:n]
-    h = 1 - np.clip(1.5 - np.hypot(((x + (y // c % 2) * c // 2) % c - c / 2 + .5) / 5.6, (y % c - c / 2 + .5) / 5.6), 0, .8)
-    return normal(h * 2, 1.6)
+def tiled(key, k, t, grout, gw, tint=(1, 1, 1), px=1024):
+    """出静态图用：把连续的石材切成 k×k 块砖，每块取不同的位置和深浅，画上砖缝。网页里砖缝和色差由着色器现算。"""
+    def fn():
+        src = Image.open(os.path.join(OUT, key + "_c.png")).convert("RGB") if key else None
+        size = INFO[key]["size"] if key else 1
+        r = np.random.default_rng(5)
+        w, h = (px, round(px * t[1] / t[0]))
+        im = Image.new("RGB", (w * k, h * k))
+        for i in range(k):
+            for j in range(k):
+                if src:
+                    s = np.asarray(src, "f4")
+                    n = s.shape[0]
+                    ys, xs = (np.arange(h) * t[1] / h / size * n + r.integers(n)).astype(int) % n, (np.arange(w) * t[0] / w / size * n + r.integers(n)).astype(int) % n
+                    a = s[np.ix_(ys, xs)]
+                else:
+                    a = np.full((h, w, 3), 255.0)
+                a = a * np.array(tint) * (1 + r.normal(0, .016))
+                e = np.minimum(np.minimum(np.arange(w), w - 1 - np.arange(w))[None] * t[0] / w, np.minimum(np.arange(h), h - 1 - np.arange(h))[:, None] * t[1] / h)
+                g = np.clip((gw / 2 - e) / (t[0] / w) + .5, 0, 1)[..., None]
+                im.paste(img(a * (1 - g) + np.array(grout) * g), (i * w, j * h))
+        return im
+    return fn
 
 
-DETAIL = dict(n_weave=n_weave, n_terry=n_terry, n_knit=n_knit, n_powder=n_powder, n_plaster=n_plaster, n_wood=n_wood, n_wrinkle=n_wrinkle,
-              n_leather=n_leather, n_tread=n_tread, n_rib=n_rib, n_cloth=n_cloth, n_smooth=n_smooth, wear=wear, smudge=smudge, n_bamboo=n_bamboo, n_crackle=n_crackle, n_net=n_net, n_twill=n_twill, n_crumple=n_crumple)
-
+TILED = dict(
+    floor_tile=tiled("M_stone", 3, (.6, .6), (116, 100, 78), .0020), floor_tile_passage=tiled("M_stone", 3, (.6, .6), (116, 100, 78), .0020, (.99, .985, 1.03)),
+    terrazzo=tiled("M_terrazzo", 4, (.3, .3), (150, 146, 138), .0022, px=512), small_white_tile=tiled(None, 3, (.1, .1), (196, 196, 192), .0022, (.915, .92, .925), 256),
+    tile_blue=tiled(None, 2, (.6, .3), (206, 206, 198), .0024, (.345, .502, .69), 512), tile_yellow=tiled(None, 2, (.6, .3), (206, 206, 198), .0024, (.776, .627, .282), 512),
+    dado_tile=tiled(None, 2, (.6, .3), (186, 186, 184), .0018, (.84, .847, .85), 512),
+)
 ALL = dict(
-    plaster=plaster, floor_tile=floor_tile, floor_tile_passage=lambda: floor_tile((204, 194, 183)), terrazzo=terrazzo, small_white_tile=small_white_tile,
-    tile_blue=lambda: wall_tile((88, 128, 176)), tile_yellow=lambda: wall_tile((198, 160, 72)), dado_tile=dado_tile,
-    laminate=lambda: laminate((207, 202, 195)), door_wood=lambda: laminate((186, 174, 164), 6), planks=planks, light_wood=light_wood,
     stripes=stripes, plaid_blanket=plaid_blanket, sheet_teal=sheet_teal, plaid_blue=plaid_blue, tent_gauze=tent_gauze, mousepad=mousepad,
-    screen=screen, notice=notice, foliage=foliage, leaves=leaves, perforated=perforated, granite=granite, cardboard=cardboard,
+    screen=screen, notice=notice, foliage=foliage, leaves=leaves, perforated=perforated, granite=granite,
     dusty=dusty, dusty_wire=lambda: dusty(.86), dust_film=dust_film, label_red=label_red, label_white=label_white, box_side=box_side,
     night=night, carbon=carbon, screen_game=screen_game, screen_laptop=screen_laptop,
-    bamboo=bamboo, eva_crackle=eva_crackle, check_pink=lambda: checks((232, 138, 164)), check_yellow=lambda: checks((238, 206, 112), 8),
-    floral_peach=floral_peach, box_black=box_black, label_blue=label_blue, bowl_guochao=bowl_guochao, deskmat=deskmat, quilt_film=quilt_film,
+    check_pink=lambda: checks((232, 138, 164)), check_yellow=lambda: checks((238, 206, 112), 16),
+    floral_peach=floral_peach, box_black=box_black, label_blue=label_blue, print_a=print_a, print_b=print_b, bowl_guochao=bowl_guochao, deskmat=deskmat, quilt_film=quilt_film,
+    **TILED,
 )
-
-
-SCANS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".textures")
+OUT, INFO = "", {}
 
 
 def build(out):
-    """生成全部贴图。modeling/.textures/ 里有同名的扫描贴图（fetch_textures.py 下载）就用扫描的，没有就用程序生成的。"""
+    """生成全部贴图：surfaces.py 里的表面材质，加上这里的印花、标签、屏幕画面。没改过代码就不重算。"""
+    global OUT
     os.makedirs(out, exist_ok=True)
-    conf = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scan_textures.json"), encoding="utf-8"))
-    for k, fn in {**ALL, **DETAIL}.items():
-        im = fn()
-        scan = os.path.join(SCANS, k + ".png")
-        v = conf.get(k, {})
-        if os.path.exists(scan) and v.get("enabled", True):
-            im = Image.open(scan).convert("RGB")
-            if v.get("map") == "Rough":        # 粗糙度的强弱：往平均值收
-                g = np.asarray(im, "f4")
-                im = img(g.mean() + (g - g.mean()) * v.get("strength", 1))
-            print("  用扫描贴图", k)
-        im.save(f"{out}/{k}.png")
+    OUT = out
+    INFO.update(surfaces.build(out))
+    stamp = os.path.join(out, "ok.txt")
+    src = max(os.path.getmtime(os.path.abspath(f)) for f in (__file__, surfaces.__file__))
+    if not (os.path.exists(stamp) and os.path.getmtime(stamp) > src):
+        for k, fn in ALL.items():
+            fn().save(f"{out}/{k}.png")
+        open(stamp, "w").write("ok")
     return out

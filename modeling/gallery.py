@@ -150,8 +150,7 @@ if __name__ == "__main__":
     ap.add_argument("--out", default="")
     a = ap.parse_args()
     tex = os.path.join(a.work, "tex")
-    if not os.path.exists(os.path.join(tex, "smudge.png")):
-        textures.build(tex)
+    textures.build(tex)
     L = layout.load(os.path.join(HERE, "dimensions.json"))
     for name in a.names:
         fn, tgt, ang, pit, wide, asp, lens, floor = SETS[name]

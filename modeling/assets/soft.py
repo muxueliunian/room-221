@@ -1,6 +1,7 @@
 """软的东西：枕头、被子、衣服、毛巾、塑料袋、窗帘。全部用布料模拟，再加缝线、拉链、包边。"""
 import math
 import numpy as np
+from lib import parts
 from lib.geom import Mesh, at, rot
 from lib.sim import bend_over, cached, curve, line, panel, relax, simulate, smooth_loop, trace, two_layer
 
@@ -205,7 +206,7 @@ JACKET = curve([(-.27, -.44), (0, -.455), (.27, -.44), (.285, -.10), (.30, .13),
                 (.165, .50), (.135, .635), (0, .69), (-.135, .635), (-.165, .50), (-.15, .375), (-.30, .335), (-.43, .25), (-.56, -.04), (-.645, -.32), (-.555, -.36), (-.42, -.12), (-.30, .13), (-.285, -.10)], 3)
 
 
-def garment(m, key, M, solids, mat, quilt=False, scale=1.0, frames=60, p=None, bend=.12, fold_fn=None, trim=None, friction=30, sleeves=True, body_mul=1.0, hold=None, h=.0185, gap=.03, sd=.007, wrinkle=None):
+def garment(m, key, M, solids, mat, quilt=False, scale=1.0, frames=60, p=None, bend=.12, fold_fn=None, trim=None, friction=30, sleeves=True, body_mul=1.0, hold=None, h=.0185, gap=.03, sd=.007, wrinkle=None, self_fr=5):
     """带帽外套/卫衣。quilt=True 为横向绗缝的羽绒服。"""
     o = JACKET * scale
     p = p if p is not None else (3.6 if quilt else .7)
@@ -230,7 +231,8 @@ def garment(m, key, M, solids, mat, quilt=False, scale=1.0, frames=60, p=None, b
     sig = (np.round(W, 4).tobytes(), F.tobytes(), repr([(s[0], np.round(np.array(s[1], float), 3).tobytes(), np.round(np.array(s[2], float), 3).tobytes()) for s in solids]), p, bend, frames, quilt, friction)
     pin = [i for i in range(len(V)) if hold and V[i, 2] <= 0 and hold(V[i, 0] / scale, V[i, 1] / scale)]
     sig += (tuple(pin),) if pin else ()
-    P = cached(key, sig, lambda: dict(V=simulate(W, F, solids, frames, p, sew, pin, 10, bend, .25, self_d=sd, dist=sd, quality=4, friction=friction)))["V"].astype(float)
+    sig += (self_fr,) if self_fr != 5 else ()
+    P = cached(key, sig, lambda: dict(V=simulate(W, F, solids, frames, p, sew, pin, 10, bend, .25, self_d=sd, dist=sd, quality=4, friction=friction, self_fr=self_fr)))["V"].astype(float)
     P = relax(smooth_loop(relax(P, F, 1), edge_count(F, nt)), F, 1, .25)
     for k in wrinkle or ():
         P = crease(P, F, uv, **k)
@@ -363,6 +365,7 @@ def towel_hang(m, key, M, w, h, mat, pins, solids=(), th=.007, frames=46, bands=
     pin = [i for i in range(len(P0)) if P0[i, 1] > h - .022 and min(abs(P0[i, 0] / w - p) for p in pins) < .035]
     P = cached(key, (np.round(V, 4).tobytes(), repr(solids), tuple(pin), frames, bend), lambda: dict(V=simulate(V, T, solids, frames, 0, (), pin, 10, bend, .35, self_d=.007, dist=.006, quality=4, damp=4)))["V"].astype(float)
     P = smooth_loop(relax(P, T, 1), nb, 2)
+    parts.coarse(m.name, P0, T, P, .026, pins=lambda x, y: y > h - .020 and min(abs(x / w - p) for p in pins) < .045, mass=.45, tear=1)
     shell(m, P, T, P0, nb, th, mat)
     m.tube([tuple(p) for p in P[:nb]], th * .82, mat, 7, closed=True)       # 蓬松的厚边
     if bands:
@@ -482,6 +485,7 @@ def curtain(m, key, rail, x0, x1, bottom, sweep=0.0, tuck=None, solids=(), mat="
     pin = [i for i in range(len(P0)) if P0[i, 1] > h - .02]
     P = cached(key, (np.round(V, 4).tobytes(), repr(solids), len(pin)), lambda: dict(V=simulate(V, T, solids, 30, 0, (), pin, 14, .5, .35, self_d=.010, dist=.008, quality=4, damp=4)))["V"].astype(float)
     P = smooth_loop(relax(P, T, 3), nb, 2)
+    parts.coarse(m.name, P0, T, P, .062, rail=lambda a, b: b > h - .01, mass=1.1, span=[round(x0, 3), round(x1, 3)])
     shell(m, P, T, P0, nb, .004, mat, True)
     for yy in (h - .055, .055):
         for up in (.0028, -.0028):

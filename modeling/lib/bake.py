@@ -12,9 +12,13 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 from mathutils.bvhtree import BVHTree
 from PIL import Image
-from . import geom, lighting, materials
+from . import dressing, geom, lighting, materials, parts, textures
 
-SCALE = 2.6          # 贴图里 1.0 代表的亮度，网页端乘回来
+ATLAS = ("room", "small", "wet")                       # 固定物件的光照贴图；会动的物件另有一张只存自身遮挡的 move
+# 分层：每组灯单独烘一份，网页里按开关和时间加起来。
+# (名字, 说明, 尺寸比例, 采样比例)
+LAYERS = (("sky", "天光", 1, 1), ("sun", "下午的太阳", 1, .5), ("tube1", "日光灯（靠阳台）", 1, .5), ("tube2", "日光灯（靠大门）", 1, .5),
+          ("passage", "通道灯", .5, .5), ("bath", "厕所灯", .5, .5), ("screens", "屏幕的光", .5, .5))
 
 
 def select(obs):
@@ -147,6 +151,7 @@ def denoise(src, dst, size):
     sc.collection.objects.link(cam)
     sc.camera = cam
     sc.render.engine = "CYCLES"
+    sc.render.compositor_device = "CPU"               # 去噪放在处理器上，没有图形界面的机器也能跑
     sc.cycles.samples = 1
     sc.render.resolution_x = sc.render.resolution_y = size
     s = sc.render.image_settings
@@ -186,45 +191,90 @@ def bake_ids(j, size):
     return np.round(a * 255).astype("i8") @ np.array([1, 256, 65536])
 
 
-def clean(raw, dn, ids):
-    """去噪：大面用 OpenImageDenoise 的结果；岛的边缘和小块只在自己的岛里做模糊，不会把旁边别的物体的颜色抹过来。"""
-    from scipy import ndimage as nd
-    lum = raw.mean(2, keepdims=True)
-    raw = raw * np.minimum(1, 9 / np.maximum(lum, 1e-6))
+def shrink_pos(pos, n):
+    return pos[::max(1, pos.shape[0] // n), ::max(1, pos.shape[0] // n)]
+
+
+def same_blur(x, ids, ok, g):
+    """只在同一块岛里做的高斯模糊，横竖各一遍。x: (高, 宽, 通道)，ok 是可用的像素。返回 (加权和, 权重)"""
+    acc, wt = x * ok[..., None], ok.astype("f4")
+    for ax in (1, 0):
+        a2, w2 = np.zeros_like(acc), np.zeros_like(wt)
+        for i, k in enumerate(g):
+            d = i - len(g) // 2
+            m = (np.roll(ids, d, ax) == ids) if d else True
+            w = np.roll(wt, d, ax) * (m * np.float32(k))
+            w2 += w
+            a2 += np.roll(acc, d, ax) * (m * np.float32(k) if d else np.float32(k))[..., None] if d else acc * np.float32(k)
+        acc, wt = a2, w2
+    return acc, wt
+
+
+GAUSS = [math.exp(-d * d / (2 * 1.9 ** 2)) for d in range(-4, 5)]
+
+
+WIDE = [math.exp(-d * d / (2 * 3.0 ** 2)) for d in range(-7, 8)]
+SOFT = [math.exp(-d * d / 2) for d in range(-2, 3)]
+
+
+def valid(total, ids):
+    """哪些像素真的采到了光。压在别的东西底下的像素各层都是黑的，它们看不见，但会从接缝边上渗出黑线，所以当成空洞"""
+    lum = total.mean(2)
     ok = ids > 0
-    # 压在别的东西底下的像素完全采不到光。它们看不见，但会从接缝边上渗出黑线，所以当成空洞，用旁边的颜色补
-    d = dn.mean(2)
-    top = np.zeros_like(d)
-    for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (1, 1), (-1, 1), (1, -1)):
-        top = np.maximum(top, np.where(np.roll(ids, (dy, dx), (0, 1)) == ids, np.roll(d, (dy, dx), (0, 1)), 0))
-    # 采样少的时候暗处也会有零星的 0，所以看一小片里有光的比例，不看单个像素
     lit, cnt = np.zeros(ids.shape, "f4"), np.zeros(ids.shape, "f4")
-    for dy in range(-2, 3):
-        for dx in range(-2, 3):
+    for dy in (-2, 0, 2):
+        for dx in (-2, 0, 2):
             m = (np.roll(ids, (dy, dx), (0, 1)) == ids) & ok
             cnt += m
-            lit += m & np.roll(lum[..., 0] > 1e-4, (dy, dx), (0, 1))
-    good = ok & (lit > .12 * cnt) & ((lum[..., 0] > 1e-4) | (d > .35 * top)) & (d > .16 * top)
-    acc, wt = np.zeros_like(raw), np.zeros(ids.shape, "f4")
-    for dy in range(-4, 5):
-        for dx in range(-4, 5):
-            g = math.exp(-(dx * dx + dy * dy) / (2 * 1.9 ** 2))
-            if g < .02:
-                continue
-            m = np.roll(good, (dy, dx), (0, 1)) & (np.roll(ids, (dy, dx), (0, 1)) == ids) & ok
-            acc += np.roll(raw, (dy, dx), (0, 1)) * (m * np.float32(g))[..., None]
-            wt += m * np.float32(g)
-    soft = acc / np.maximum(wt, 1e-6)[..., None]
-    have = wt > .02
-    edge = ok & ~good                      # 空洞边上也不用大面去噪的结果
+            lit += m & np.roll(lum > 1e-4, (dy, dx), (0, 1))
+    top = np.zeros_like(lum)
+    for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (1, 1), (-1, 1), (1, -1)):
+        top = np.maximum(top, np.where(np.roll(ids, (dy, dx), (0, 1)) == ids, np.roll(lum, (dy, dx), (0, 1)), 0))
+    return ok & (lit > .12 * cnt) & (lum > 1e-4) & (lum > .10 * top)
+
+
+def bake_pos(j, size):
+    """每个像素对应的空间位置"""
+    me = j.data
+    vi, co = np.empty(len(me.loops), "i4"), np.empty(len(me.vertices) * 3, "f4")
+    me.loops.foreach_get("vertex_index", vi)
+    me.vertices.foreach_get("co", co)
+    at = me.color_attributes.new("pos", "FLOAT_COLOR", "CORNER")
+    at.data.foreach_set("color", np.column_stack([co.reshape(-1, 3)[vi] + 20, np.ones(len(vi))]).astype("f4").ravel())
+    return bake_emit(j, size, lambda nt: ("pos",), 1)
+
+
+def masks(good, ids, pos):
+    """接缝附近用多大比例的岛内模糊，以及空白处该抄哪个像素。
+    压在别的东西底下、没有光的面抄空间里离它最近的像素：拼缝偶尔会露出它们一丝，这样看着和旁边一样亮，不会是一条黑线"""
+    from scipy import ndimage as nd
+    edge = (ids > 0) & ~good
     for ax in (0, 1):
         q = np.roll(ids, 1, ax) != ids
         edge |= q | np.roll(q, -1, ax)
     k = np.clip((nd.distance_transform_edt(~edge) - 4) / 6, 0, 1).astype("f4")[..., None]
-    a = soft * (1 - k) + dn * k
-    # 空白处填最近的颜色，远看缩小时不会渗出黑边
-    i = nd.distance_transform_edt(~have, return_distances=False, return_indices=True)
-    return a[i[0], i[1]].astype("f4")
+    _, wt = same_blur(np.ones((*ids.shape, 1), "f4"), ids, good, GAUSS)
+    near = nd.distance_transform_edt(~(wt > .02), return_distances=False, return_indices=True)
+    from scipy.spatial import cKDTree
+    f = ids.shape[0] // pos.shape[0]
+    w2, i2 = wt[::f, ::f] > .02, ids[::f, ::f] > 0
+    src, dst = np.argwhere(w2 & i2), np.argwhere(~w2 & i2)
+    if f and len(src) and len(dst):
+        _, q = cKDTree(pos[src[:, 0], src[:, 1]], balanced_tree=False, compact_nodes=False).query(pos[dst[:, 0], dst[:, 1]], workers=-1)
+        m = near[:, ::f, ::f] // f
+        m[:, dst[:, 0], dst[:, 1]] = src[q].T
+        big = m.repeat(f, 1).repeat(f, 2) * f
+        hole = ~(wt > .02) & (ids > 0)
+        near[:, hole] = big[:, hole]
+    return k, near
+
+
+def clean(raw, dn, ids, good, k, near):
+    """去噪：大面用 OpenImageDenoise 的结果；岛的边缘和小块只在自己的岛里做模糊，不会把旁边别的物体的光抹过来"""
+    lum = raw.mean(2, keepdims=True)
+    acc, wt = same_blur(raw * np.minimum(1, 9 / np.maximum(lum, 1e-6)), ids, good, GAUSS)
+    a = acc / np.maximum(wt, 1e-6)[..., None] * (1 - k) + dn * k
+    return a[near[0], near[1]].astype("f4")
 
 
 def bake_emit(j, size, pick, samples):
@@ -259,7 +309,7 @@ def bake_emit(j, size, pick, samples):
 
 
 def bake_age(j, size):
-    """旧化层：把每个材质临时改成输出“旧化后 / 平铺色”的比值，烘成一张图，之后乘进光照贴图。"""
+    """旧化层：把每个材质临时改成输出“旧化后 / 平铺色”的比值，单独存一张图，网页合成光照时乘进去。"""
     return np.clip(bake_emit(j, size, lambda nt: nt.nodes.get("__age") or nt.nodes.new("ShaderNodeEmission"), 24), .15, 3)
 
 
@@ -321,105 +371,421 @@ def blend_seams(j, a, size):
     return np.where(m & (b.sum(2, keepdims=True) > 0), b, a).astype("f4")
 
 
-def bake_atlas(name, obs, size, samples, work, with_age=True, reuse=False):
-    t = time.time()
-    sc = lighting.cycles(samples)
-    im = bpy.data.images.new(f"lm_{name}", size, size, alpha=True, float_buffer=True)
-    im.colorspace_settings.name = "Non-Color"
-    # 合并成一个临时网格，只烘一次
-    dg = bpy.context.evaluated_depsgraph_get()
+def joined(obs, shift=None):
+    """复制并合并成一个临时网格，一次烘完。shift(名字) 返回挪开的距离"""
+    sc = bpy.context.scene
     copies = []
     for o in obs:
         c = o.copy()
         c.data = o.data.copy()
+        if shift:
+            c.location = c.location + Vector(shift(o.name))
         q = c.data.attributes.new("blend", "FLOAT", "POINT")
         q.data.foreach_set("value", np.full(len(c.data.vertices), float(o.name.startswith(BLEND)), "f4"))
         sc.collection.objects.link(c)
         copies.append(c)
-        o.hide_render = True
+    bpy.context.view_layer.update()
     select(copies)
     if len(copies) > 1:
         bpy.ops.object.join()
     j = bpy.context.view_layer.objects.active
+    j.hide_render = False
     j.data.uv_layers.active = j.data.uv_layers["Lightmap"]
     for m in {s.material for s in j.material_slots if s.material}:
         nt = m.node_tree
-        n = nt.nodes.new("ShaderNodeTexImage")
-        n.name, n.image = "__bake", im
+        n = nt.nodes.get("__bake") or nt.nodes.new("ShaderNodeTexImage")
+        n.name = "__bake"
         nt.nodes.active = n
     b = sc.render.bake
     b.use_pass_direct = b.use_pass_indirect = True
     b.use_pass_color = False
     b.margin, b.margin_type = 5, "EXTEND"
+    return j
+
+
+def bake_light(j, size, samples, path=None, part="all"):
+    """烘一次漫反射光照，返回 (高, 宽, 3) 的浮点图，第一行在最上面。part：direct 只要直接照到的，indirect 只要反弹的"""
+    b = bpy.context.scene.render.bake
+    b.use_pass_direct, b.use_pass_indirect = part != "indirect", part != "direct"
+    clamp = bpy.context.scene.cycles.sample_clamp_indirect
+    c = lighting.cycles(samples).cycles
+    c.sample_clamp_indirect = clamp
+    if part == "direct":
+        c.max_bounces = c.diffuse_bounces = c.glossy_bounces = 0          # 只算第一下，快很多
+    im = bpy.data.images.new("lm", size, size, alpha=True, float_buffer=True)
+    im.colorspace_settings.name = "Non-Color"
+    for m in {s.material for s in j.material_slots if s.material}:
+        m.node_tree.nodes["__bake"].image = im
+        m.node_tree.nodes.active = m.node_tree.nodes["__bake"]
     select([j])
-    raw, dst = (os.path.join(work, f"lm_{name}_{k}.exr") for k in ("raw", "dn"))
-    if not reuse:                          # reuse：只重做后期，用上次烘好的原始光照
-        bpy.ops.object.bake(type="DIFFUSE", use_clear=True)
-        im.filepath_raw, im.file_format = raw, "OPEN_EXR"
+    bpy.ops.object.bake(type="DIFFUSE", use_clear=True)
+    if path:
+        im.filepath_raw, im.file_format = path, "OPEN_EXR"
         im.save()
-    age = bake_age(j, size) if with_age else None
-    ids = bake_ids(j, size)
-    print(f"  baked {name}: {time.time() - t:.0f}s", flush=True)
-    if not reuse:
-        denoise(raw, dst, size)
-    d = bpy.data.images.load(dst)
+    a = np.empty(size * size * 4, "f4")
+    im.pixels.foreach_get(a)
+    bpy.data.images.remove(im)
+    return a.reshape(size, size, 4)[::-1, :, :3].copy()
+
+
+def write_exr(a, path):
+    n = a.shape[0]
+    im = bpy.data.images.new("w", n, n, alpha=True, float_buffer=True)
+    im.pixels.foreach_set(np.dstack([a, np.ones((n, n), "f4")])[::-1].astype("f4").ravel())
+    im.filepath_raw, im.file_format = path, "OPEN_EXR"
+    im.save()
+    bpy.data.images.remove(im)
+
+
+def calm(x, ids):
+    """反弹光里偶尔有特别亮的单个像素，压到周围平均的几倍以内，去噪时才不会糊成一团团白斑"""
+    for _ in range(2):
+        acc, wt = same_blur(x, ids, ids > 0, WIDE)
+        m = (acc / np.maximum(wt, 1e-6)[..., None]).mean(2, keepdims=True)
+        x = x * np.minimum(1, 3 * m / np.maximum(x.mean(2, keepdims=True), 1e-9))
+    return x
+
+
+def read_exr(path, size):
+    d = bpy.data.images.load(path)
     a = np.empty(size * size * 4, "f4")
     d.pixels.foreach_get(a)
-    r = np.empty(size * size * 4, "f4")
-    (bpy.data.images.load(raw) if reuse else im).pixels.foreach_get(r)
-    r, a = (q.reshape(size, size, 4)[::-1, :, :3] for q in (r, a))
-    if age is not None:                    # 旧化也只在岛内有值，空白处当 1
-        age = np.where((ids > 0)[..., None], age, 1)
-        r, a = r * age, a * age
-    select([j])
-    a = blend_seams(j, clean(r, a, ids), size)
-    for m in {s.material for s in j.material_slots if s.material}:
-        m.node_tree.nodes.remove(m.node_tree.nodes["__bake"])
+    bpy.data.images.remove(d)
+    return a.reshape(size, size, 4)[::-1, :, :3].copy()
+
+
+def show(objects, keep):
+    for o in objects:
+        o.hide_render = not keep(o)
+
+
+def shrink(a, n):
+    """按块平均缩小到边长 n"""
+    k = a.shape[0] // n
+    return a if k <= 1 else a[:n * k, :n * k].reshape(n, k, n, k, -1).mean((1, 3))
+
+
+GAMMA = 3.5                               # 明暗图的编码，比常见的 2.2 更照顾暗处，关灯后放大看也不会出现色块；网页 light.ts 里要一致
+
+
+def save_gray(x, path, q=94):
+    Image.fromarray((np.clip(x, 0, 1) * 255 + .5).astype("uint8")).save(path, quality=q, method=6)
+
+
+def save_light(a, name, out, full):
+    """一层光照拆成两张：明暗（大图，灰度）和颜色（小图）。返回网页还原要用的倍数"""
+    L_ = a.max(2)
+    s = float(np.percentile(L_, 99.93)) * 1.02 + 1e-6
+    if not np.isfinite(s):
+        raise SystemExit(f"烘焙结果不对（{name} 有坏点），已停止，网页用的文件没有改动")
+    e = lambda x: np.clip(x / s, 0, 1) ** (1 / GAMMA)
+    n = L_.shape[0]
+    f = os.path.join(out, f"light_{name}.webp")
+    save_gray(e(L_), f)
+    if n > 2048:
+        save_gray(e(shrink(L_[..., None], 2048)[..., 0]), f.replace(".webp", "_2k.webp"), 90)
+    c = shrink(a, 512)
+    c = c / np.maximum(c.max(2, keepdims=True), 1e-7)
+    Image.fromarray((np.clip(c, 0, 1) * 255 + .5).astype("uint8")).save(os.path.join(out, f"tint_{name}.webp"), quality=74, method=6)
+    return round(s, 5)
+
+
+class Steps:
+    """进度和断点：每完成一步就记在 bake.json 里。中断以后用同样的参数再运行，做完的步骤直接跳过。
+    尺寸、采样数或任何一个建模脚本变了就从头来，避免新旧混在一起。"""
+
+    def __init__(self, a, total):
+        import hashlib
+        here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+        h = hashlib.sha1(f"{a.size} {a.samples} {bpy.app.version}".encode())
+        for d, _, fs in sorted(os.walk(here)):
+            if set(os.path.relpath(d, here).split(os.sep)) & {".work", ".venv", "__pycache__", "cache"}:
+                continue
+            for f in sorted(fs):
+                if f.endswith((".py", ".json")):
+                    h.update(open(os.path.join(d, f), "rb").read())
+        self.path, self.key, self.total, self.n, self.t0, self.did = os.path.join(a.work, "bake.json"), h.hexdigest(), total, 0, time.time(), 0
+        try:
+            old = json.load(open(self.path, encoding="utf-8"))
+        except (OSError, ValueError):
+            old = {}
+        self.old = old["done"] if old.get("key") == self.key and os.path.isdir(a.out) else {}
+        self.done = dict(self.old)
+        if self.old:
+            print(f"接着上次的烘焙继续，已经做完 {len(self.old)} 步", flush=True)
+
+    def get(self, k):
+        return self.old.get(k)
+
+    def start(self, title):
+        self.n += 1
+        self.t = time.time()
+        left = ""
+        if self.did >= 3:
+            m = (time.time() - self.t0) / self.did * (self.total - self.n + 1) / 60
+            left = f"，照这个速度还要约 {max(1, round(m))} 分钟"
+        print(f"[{self.n}/{self.total}] {title}{left}", flush=True)
+
+    def end(self, k, v=1):
+        self.did += 1
+        self.done[k] = v
+        json.dump(dict(key=self.key, done=self.done), open(self.path + ".tmp", "w", encoding="utf-8"))
+        os.replace(self.path + ".tmp", self.path)
+        print(f"        完成，{time.time() - self.t:.0f} 秒", flush=True)
+
+
+NAMES = dict(room="墙、地面和家具", small="床上和桌上的东西", wet="厕所和阳台")
+
+
+def bake_static(L, objects, groups, a, man, st):
+    """固定物件：每张图集 × 每层灯"""
+    lighting.cycles(8)
+    show(objects, lambda o: parts.occludes(o.name))
+    for g in ATLAS:
+        if a.only and g not in a.only.split(","):
+            continue
+        if st.get(g):
+            st.n += len(LAYERS) + 1
+            for name, v in st.get(g).items():
+                man["layers"].setdefault(name, {})[g] = v
+            continue
+        for o in groups[g]:
+            o.hide_render = True
+        st.start(f"{NAMES[g]}：脏旧痕迹")
+        j = joined(groups[g])
+        ids = bake_ids(j, a.size)
+        fa = os.path.join(a.work, f"age_{g}.npy")
+        if st.get(g + ".age") and os.path.exists(fa):
+            age = np.load(fa)
+        else:
+            age = np.where((ids > 0)[..., None], bake_age(j, a.size), 1).astype("f2")
+            np.save(fa, age)
+            st.end(g + ".age")
+        pos = bake_pos(j, min(a.size, 2048))
+        raws, total = {}, np.zeros((a.size, a.size, 3), "f4")
+        grow = lambda z: z.repeat(a.size // z.shape[0], 0).repeat(a.size // z.shape[0], 1)
+        for name, title, k, q in LAYERS:
+            st.start(f"{NAMES[g]}：{title}")
+            f = os.path.join(a.work, f"lm_{g}_{name}")
+            n, q, key = max(1024, int(a.size * k)), max(4, int(a.samples * q)), f"{g}.{name}"
+            h = n // 2
+            if st.get(key) == "dark":
+                continue
+            if st.get(key) and all(os.path.exists(f + t) for t in ("_raw.exr", "_dn.exr", "_iraw.exr", "_idn.exr")):
+                raws[name] = n
+                total += grow(read_exr(f + "_raw.exr", n)) + grow(read_exr(f + "_iraw.exr", h))
+                continue
+            lighting.layer(name)
+            probe = bake_light(j, 256, 4)                     # 先用很小的图试一下，这盏灯照不到的图集就跳过
+            if np.percentile(probe.max(2), 99.9) < lighting.FAINT[name]:      # 看最亮的千分之一：有的图集只有一面墙被照到
+                print("        照不到，跳过", flush=True)
+                st.end(key, "dark")
+                continue
+            # 直接照到的光有清楚的影子，按原尺寸烘；反弹光很柔但噪点多，用一半尺寸、两倍采样，再在同一块面里抹匀
+            x = bake_light(j, n, q, f + "_raw.exr", "direct")
+            denoise(f + "_raw.exr", f + "_dn", n)
+            y = calm(bake_light(j, h, q * 2, None, "indirect"), ids[::a.size // h, ::a.size // h])
+            write_exr(y, f + "_iraw.exr")
+            denoise(f + "_iraw.exr", f + "_idn", h)
+            raws[name] = n
+            total += grow(x) + grow(y)
+            st.end(key)
+        prep = {}
+        for n in {m for v in raws.values() for m in (v, v // 2)}:
+            i2 = ids[::a.size // n, ::a.size // n]
+            good = valid(shrink(total, n), i2)
+            prep[n] = (i2, good, *masks(good, i2, shrink_pos(pos, n)))
+        for name, n in raws.items():
+            s_ = float(np.clip(3 * math.sqrt(12 / (a.samples * next(v[3] for v in LAYERS if v[0] == name))), .8, 3))     # 采样越多，抹得越少
+            wide = [math.exp(-d * d / (2 * s_ ** 2)) for d in range(-7, 8)]
+            f, h = os.path.join(a.work, f"lm_{g}_{name}"), n // 2
+            y = clean(read_exr(f + "_iraw.exr", h), read_exr(f + "_idn.exr", h), *prep[h])
+            acc, wt = same_blur(y, prep[h][0], prep[h][0] > 0, wide)
+            y = np.where(wt[..., None] > 1e-3, acc / np.maximum(wt, 1e-3)[..., None], y).repeat(2, 0).repeat(2, 1)
+            acc, wt = same_blur(y, prep[n][0], prep[n][0] > 0, SOFT)
+            y = np.where(wt[..., None] > 1e-3, acc / np.maximum(wt, 1e-3)[..., None], y)
+            x = clean(read_exr(f + "_raw.exr", n), read_exr(f + "_dn.exr", n), *prep[n])
+            man["layers"].setdefault(name, {})[g] = save_light((x + y).astype("f4"), f"{g}_{name}", a.out, n)
+        # 埋住的面积的灰最重，拼缝里露出来也是黑线，同样抄旁边的
+        i2, good, _, near = prep[a.size]
+        age = np.where(((i2 > 0) & ~good)[..., None], age[near[0], near[1]], age).astype("f4")
+        for tag, px in (("", a.size), ("_2k", 2048)):
+            if tag == "" or a.size > px:
+                Image.fromarray((np.clip(shrink(age, px) / 2, 0, 1) ** .5 * 255 + .5).astype("uint8")).save(os.path.join(a.out, f"age_{g}{tag}.webp"), quality=88, method=6)
+        del age, prep
+        bpy.data.objects.remove(j)
+        for o in groups[g]:
+            o.hide_render = False
+        st.t = time.time()
+        st.end(g, {name: man["layers"][name][g] for name in raws})
+        os.remove(fa)
+        for name in raws:                                     # 这张图集好了，中间的大图可以删掉，省硬盘
+            for t in ("_raw", "_dn", "_iraw", "_idn"):
+                os.remove(os.path.join(a.work, f"lm_{g}_{name}{t}.exr"))
+
+
+def bake_move(objects, obs, a):
+    """会动的物件：挪开、单独放在均匀的白光里，只记自己挡住自己多少，再乘上旧化。放到哪里就用哪里的光。"""
+    t = time.time()
+    n = max(2048, a.size // 2)
+    show(objects, lambda o: False)
+    lighting.layer("white")
+    keys = sorted({parts.WELD.get(o.name, o.name) for o in obs})
+    far = {k: ((i % 9) * 9.0 - 36, 40.0 + (i // 9) * 9.0, 0) for i, k in enumerate(keys)}
+    j = joined(obs, lambda q: far[parts.WELD.get(q, q)])
+    ids = bake_ids(j, n)
+    raw = os.path.join(a.work, "lm_move_raw.exr")
+    x = bake_light(j, n, max(16, a.samples // 2), raw)
+    denoise(raw, raw.replace("_raw", "_dn"), n)
+    good = valid(x, ids)
+    x = clean(x, read_exr(raw.replace("_raw", "_dn"), n), ids, good, *masks(good, ids, bake_pos(j, n)))
+    x = blend_seams(j, x, n)
+    age = np.where((ids > 0)[..., None], bake_age(j, n), 1)
+    im = np.clip(x.mean(2, keepdims=True), 0, 1.2) * age
+    Image.fromarray((np.clip(im / 2, 0, 1) ** .5 * 255 + .5).astype("uint8")).save(os.path.join(a.out, "age_move.webp"), quality=88, method=6)
     bpy.data.objects.remove(j)
-    for o in obs:
-        o.hide_render = False
-    return a
+    show(objects, lambda o: True)
+    print(f"  会动的物件 {len(obs)} 件，{time.time() - t:.0f} 秒", flush=True)
 
 
-def encode(a, path):
-    x = np.clip(a / SCALE, 0, 1)
-    s = np.where(x <= .0031308, x * 12.92, 1.055 * np.power(np.maximum(x, 1e-9), 1 / 2.4) - .055)
-    if not np.isfinite(s).all() or np.median(s) < .02:
-        raise SystemExit(f"烘焙结果不对（{os.path.basename(path)} 几乎全黑或有坏点），已停止，网页用的文件没有改动")
-    im = Image.fromarray((s * 255 + .5).astype("uint8"))
-    im.save(path, quality=90, method=6)
-    if im.width > 2048:                    # 手机用、也是首屏先加载的小图
-        im.resize((2048, 2048), Image.LANCZOS).save(path.replace(".webp", "_2k.webp"), quality=86, method=6)
-    print(f"  {os.path.basename(path)} {os.path.getsize(path) // 1024} KB, 95%={np.percentile(a, 95):.2f} max={a.max():.2f}")
+def bake_probes(L, objects, a, man):
+    """空间里每隔一段取一个点，记下六个方向各有多少光。会动的物件用它照亮，法线贴图也靠它知道光从哪边来。"""
+    t = time.time()
+    st = .24
+    lo = np.array((L.x0 + .05, L.py0 + .06, .05))
+    hi = np.array((L.x1 - .05, L.bal - .06, L.H - .08))
+    N = np.ceil((hi - lo) / st).astype(int) + 1
+    ax = [np.linspace(lo[i], hi[i], N[i]) for i in range(3)]
+    G = np.stack(np.meshgrid(*ax, indexing="ij"), -1).reshape(-1, 3)
+    # 在墙里、柜子里的点不能用：朝各个方向看，看到背面多的就是埋在里面
+    V, F = [], []
+    for o in objects:
+        if not parts.occludes(o.name) or o["atlas"] == "none":
+            continue
+        k = len(V)
+        V += [tuple(o.matrix_world @ v.co) for v in o.data.vertices]
+        see = [materials.ALPHA.get(s.name, 1) < .6 for s in o.data.materials]
+        F += [[k + i for i in p.vertices] for p in o.data.polygons if not see[p.material_index]]
+    tree = BVHTree.FromPolygons(V, F)
+    rng = np.random.default_rng(0)
+    D = rng.normal(size=(32, 3))
+    D /= np.linalg.norm(D, axis=1)[:, None]
+    bad = np.zeros(len(G), bool)
+    for i, p in enumerate(G):
+        back = near = 0
+        for d in D:
+            hit, nr, _, dist = tree.ray_cast(Vector(p), Vector(d), 6)
+            if hit is None:
+                back += 1 if not inside(L, p, .01) else 0
+            elif nr.dot(Vector(d)) > 0:
+                back += 1
+        bad[i] = back > 9 or not inside(L, p, .0)
+    dirs = [Vector(q) for q in ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))]
+    S = int(math.ceil(math.sqrt(len(G) * 6)))
+    vs, fs, uv = [], [], []
+    for i, p in enumerate(G):
+        for k, d in enumerate(dirs):
+            q = i * 6 + k
+            x, y = q % S, q // S
+            u, v = d.orthogonal().normalized(), None
+            v = d.cross(u)
+            c, b = Vector(p) + d * .0012, len(vs)
+            vs += [tuple(c + u * s * .0008 + v * r * .0008) for s, r in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+            fs.append((b, b + 1, b + 2, b + 3))
+            uv += [((x + .0 + s) / S, 1 - (y + 1 - r) / S) for s, r in ((0, 0), (1, 0), (1, 1), (0, 1))]
+    me = bpy.data.meshes.new("probes")
+    me.from_pydata(vs, [], fs)
+    l_ = me.uv_layers.new(name="Lightmap")
+    l_.data.foreach_set("uv", np.array(uv, "f4").ravel())
+    m = bpy.data.materials.new("probe")
+    m.use_nodes = True
+    me.materials.append(m)
+    j = bpy.data.objects.new("probes", me)
+    bpy.context.scene.collection.objects.link(j)
+    n_ = m.node_tree.nodes.new("ShaderNodeTexImage")
+    n_.name = "__bake"
+    b = bpy.context.scene.render.bake
+    b.use_pass_direct = b.use_pass_indirect = True
+    b.use_pass_color = False
+    b.margin = 0
+    show(objects, lambda o: parts.occludes(o.name))
+    blob, scale = b"", []
+    shape = tuple(N)
+    bad3 = bad.reshape(shape)
+    from scipy import ndimage as nd
+    for name, title, _, _ in LAYERS:
+        lighting.layer(name)
+        x = bake_light(j, S, max(256, min(1024, a.samples * 4))).reshape(-1, 3)[:len(G) * 6].reshape(*shape, 6, 3)
+        x = np.minimum(x, np.percentile(x, 99.9))
+        ok = ~bad3
+        y = np.where(ok[..., None, None], x, 0)
+        for _ in range(8):                       # 埋住的点用旁边能用的点补
+            if ok.all():
+                break
+            w = nd.uniform_filter(ok.astype("f4"), 3, mode="constant")
+            z = nd.uniform_filter(y * ok[..., None, None], (3, 3, 3, 1, 1), mode="constant") / np.maximum(w, 1e-6)[..., None, None]
+            new = ~ok & (w > .01)
+            y[new] = z[new]
+            ok |= new
+        # 轻轻平滑一下，去掉采样噪点
+        y = y * .6 + .4 * nd.uniform_filter(y, (3, 3, 3, 1, 1), mode="nearest")
+        s = float(y.max()) + 1e-6
+        scale.append(round(s, 5))
+        # 网页的排列：x 最快，其次 y（高度），再次 z（朝里），六个方向 +x -x +y -y +z -z
+        w = y[:, ::-1].transpose(1, 2, 0, 3, 4)[:, :, :, [0, 1, 4, 5, 3, 2]].transpose(3, 0, 1, 2, 4)
+        blob += (np.clip(w / s, 0, 1) ** (1 / GAMMA) * 255 + .5).astype("uint8").tobytes()
+    bpy.data.objects.remove(j)
+    show(objects, lambda o: True)
+    import gzip
+    open(os.path.join(a.out, "probes.bin"), "wb").write(gzip.compress(blob, 9))
+    man["probes"] = dict(n=[int(N[0]), int(N[2]), int(N[1])], lo=[round(float(v), 4) for v in (lo[0], lo[2], -hi[1])], hi=[round(float(v), 4) for v in (hi[0], hi[2], -lo[1])], layers=[q[0] for q in LAYERS], scale=scale)
+    print(f"  {len(G)} 个取光点（{int(bad.sum())} 个埋在东西里，用旁边的补），{time.time() - t:.0f} 秒", flush=True)
 
 
 def run(L, objects, colliders, a):
-    if not a.only and os.path.isdir(a.out):       # 先清掉上一次的中间结果，避免新旧混在一起
+    light = not a.skip_light
+    st = Steps(a, len(ATLAS) * (len(LAYERS) + 1) + 2) if light else None
+    if light and not a.only and not st.old and os.path.isdir(a.out):       # 先清掉上一次的中间结果，避免新旧混在一起
         shutil.rmtree(a.out)
     os.makedirs(a.out, exist_ok=True)
     lighting.setup(L)
     lighting.hide_backdrop()
     groups = {}
     for o in objects:
+        if o["atlas"] != "none" and parts.moves(o.name):
+            o["atlas"] = "move"
         groups.setdefault(o["atlas"], []).append(o)
-    cull(L, objects)
-    names = [g for g in ("room", "small", "wet") if g in groups]
-    for g in names:
-        unwrap(groups[g], a.size)
+    cull(L, [o for o in objects if o["atlas"] != "move"])
+    for g in (*ATLAS, "move"):
+        unwrap(groups[g], a.size if g != "move" else max(2048, a.size // 2))
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(a.work, "room_uv.blend"))
-    for g in names:
-        if a.only and g not in a.only.split(","):
-            continue
-        encode(bake_atlas(g, groups[g], a.size, a.samples, a.work), os.path.join(a.out, f"light_{g}.webp"))
-    export(L, objects, colliders, a)
+    man = dict(layers={})
+    if light:
+        st.t0 = time.time()
+        bake_static(L, objects, groups, a, man, st)
+        st.start("能动的东西：自己的遮挡")
+        if not st.get("move"):
+            bake_move(objects, groups["move"], a)
+            st.end("move")
+        st.start("屋里各处的光，照亮能动的东西")
+        if st.get("probes"):
+            man["probes"] = st.get("probes")
+        else:
+            bake_probes(L, objects, a, man)
+            st.end("probes", man["probes"])
+        json.dump(man, open(os.path.join(a.work, "light.json"), "w"))
+    else:
+        man = json.load(open(os.path.join(a.work, "light.json")))
+    export(L, objects, colliders, a, man)
 
 
-def export(L, objects, colliders, a):
+def export(L, objects, colliders, a, light):
     materials.for_export(L.D)
     for o in objects:
         if o["atlas"] != "none":
             o.data.uv_layers.active = o.data.uv_layers["UVMap"]
             o.data.uv_layers["UVMap"].active_render = True
+    lighting.turn_on({"sky", "tube1", "tube2", "passage", "bath", "screens"})       # 屏幕的画面靠自发光，亮度为零时会被导出器丢掉
     select(objects)
     glb = os.path.join(a.work, "room_raw.glb")
     bpy.ops.export_scene.gltf(filepath=glb, export_format="GLB", use_selection=True, export_extras=True, export_yup=True, export_apply=False,
@@ -429,11 +795,16 @@ def export(L, objects, colliders, a):
     used = {m.name for o in objects for m in o.data.materials}
     # 网页坐标：x=x，z=-y（朝里为正），y=高度
     man = dict(
-        lightScale=SCALE,
+        layers=light["layers"],
+        probes=light.get("probes"),
         lightSize=a.size,
         height=d["room"]["height"],
         bounds=dict(x0=L.x0 - .12, x1=L.x1 + .12, z0=-(L.bal + .12), z1=-L.py0 + .12),
-        colliders=[dict(x0=c["x0"], x1=c["x1"], z0=round(-c["y1"], 3), z1=round(-c["y0"], 3), y0=c["z0"], y1=c["z1"], tag=c["tag"]) for c in colliders],
+        colliders=[dict(x0=c["x0"], x1=c["x1"], z0=round(-c["y1"], 3), z1=round(-c["y0"], 3), y0=c["z0"], y1=c["z1"], tag=c["tag"]) for c in colliders if c["tag"] not in parts.BODIES],
+        solids=parts.solids(L),
+        rods=parts.rods(L),
+        bodies=parts.bodies({q[0]: q[3] for q in (*dressing.CHAIRS, *dressing.OFFICE)}),
+        cloths=geom.CLOTHS,
         places=[
             dict(id="entry", name="大门通道", x=.45, z=-L.py0 - .45, yaw=0, pitch=-4),
             dict(id="room", name="主房间", x=.05, z=4.35, yaw=0, pitch=-8),
@@ -456,11 +827,22 @@ def export(L, objects, colliders, a):
     )
     dd = os.path.join(a.out, "detail")
     os.makedirs(dd, exist_ok=True)
-    for n in {v["n"] for v in man["details"].values()} | {"smudge", "wear"}:
-        im = Image.open(os.path.join(a.work, "tex", n + ".png")).convert("RGB")
-        im.resize((min(im.width, 512),) * 2, Image.LANCZOS).save(os.path.join(dd, n + ".webp"), quality=90, method=6)
-    src = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".textures", "SOURCES.md")
-    if materials.SCAN and os.path.exists(src):      # 用了扫描贴图，把来源和许可一起放进网页目录
-        shutil.copy(src, os.path.join(a.out, "SOURCES.md"))
+    info = textures.INFO
+    man["sets"] = {}
+    for n in sorted({v[k] for v in man["details"].values() for k in ("M", "m")}):
+        q = info[n]
+        im = Image.open(os.path.join(a.work, "tex", n + ".png"))                     # 四格灰度：两格斜率、粗糙度、明暗
+        col = Image.open(os.path.join(a.work, "tex", n + "_c.png")).convert("RGB") if q["color"] and any(v["M"] == n and v.get("base") for v in man["details"].values()) else None
+        for tag, px in (("", 1024), ("_s", 256)):                                     # _s 是首屏用的小图，进房间以后换成大图
+            k = min(q["n"], px)
+            quad = [im.crop((x * q["n"], y * q["n"], (x + 1) * q["n"], (y + 1) * q["n"])).resize((k, k), Image.LANCZOS) for y in (0, 1) for x in (0, 1)]
+            w = Image.new("L", (2 * k, 2 * k))
+            for i, c in enumerate(quad):
+                w.paste(c, (i % 2 * k, i // 2 * k))
+            w.save(os.path.join(dd, n + tag + ".webp"), quality=90 if px > 256 else 64, method=6)
+            if col:
+                k = min(col.width, 2048 if px > 256 else 256)
+                col.resize((k, k), Image.LANCZOS).save(os.path.join(dd, n + "_c" + tag + ".webp"), quality=90 if px > 256 else 70, method=6)
+        man["sets"][n] = dict(size=q["size"], k=q["k"], rough=q["rough"], mul=q["mul"], color=bool(col))
     json.dump(man, open(os.path.join(a.out, "manifest.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     print("exported", os.path.getsize(glb) // 1024, "KB raw glb")
