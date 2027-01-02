@@ -168,7 +168,7 @@ float contact( vec3 p, vec3 n, vec3 toLight ) {
 		float far = mix( 0.015, 0.34, fract( k * 5.0 + 0.37 ) * fract( k * 5.0 + 0.37 ) );
 		vec3 q = p + n * 0.004 + d * far;
 		vec2 c = texture2D( uColumn, ( q.xz - uField.xy ) * uField.zw ).rg;
-		float g = 1.0 / ( 1.0 + far * 11.0 );
+		float g = 1.0 / ( 1.0 + far * 6.0 );
 		s += g * smoothstep( c.x - 0.016, c.x + 0.006, q.y ) * ( 1.0 - smoothstep( - c.y - 0.006, - c.y + 0.016, q.y ) );
 		w += g;
 	}

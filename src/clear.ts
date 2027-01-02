@@ -10,7 +10,7 @@ export const CLEAR: Record<string, Clear> = {
   water_top: { a: 0.10, e: 0.6, p: 1.6, k: 1.6, ior: 1.33, b: 1 },
   water_bottle: { a: 0.04, e: 0.42, p: 1.8, k: 1.3, ior: 1.2, b: 1 },
   glass: { a: 0.02, e: 0, p: 2, k: 1, ior: 1, b: 0 },
-  film_clear: { a: 0.03, e: 0.16, p: 1.6, k: 0.8, ior: 1.05, b: 2.5 },
+  film_clear: { a: 0.03, e: 0.14, p: 1.6, k: 0.42, ior: 1.05, b: 2.5 },
 };
 
 const vert = `
