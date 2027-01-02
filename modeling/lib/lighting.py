@@ -54,7 +54,7 @@ GLOW = {"screen": 1.6, "screen_game": 2.6, "screen_laptop": 2.2, "led_blue": 3.0
 # 试烘时比这还暗就当照不到
 # 反弹光的亮度上限：压噪点用。太阳光斑本身很亮，上限低了屋里会暗得不真实
 CLAMP = dict(sun=40, sky=12)
-FAINT = dict(sky=.004, sun=.01, tube1=.002, tube2=.002, passage=.002, bath=.002, screens=.0006)
+FAINT = dict(sky=.004, sun=.01, tube1=.002, tube2=.002, passage=.002, bath=.002, screens=.002)
 
 
 def setup(L, mood="day"):

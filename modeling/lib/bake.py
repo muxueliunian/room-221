@@ -487,51 +487,109 @@ def save_light(a, name, out, full):
     c = shrink(a, 512)
     c = c / np.maximum(c.max(2, keepdims=True), 1e-7)
     Image.fromarray((np.clip(c, 0, 1) * 255 + .5).astype("uint8")).save(os.path.join(out, f"tint_{name}.webp"), quality=74, method=6)
-    print(f"    light_{name}.webp {os.path.getsize(f) // 1024} KB，倍数 {s:.3f}", flush=True)
     return round(s, 5)
 
 
-def bake_static(L, objects, groups, a, man):
+class Steps:
+    """进度和断点：每完成一步就记在 bake.json 里。中断以后用同样的参数再运行，做完的步骤直接跳过。
+    尺寸、采样数或任何一个建模脚本变了就从头来，避免新旧混在一起。"""
+
+    def __init__(self, a, total):
+        import hashlib
+        here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+        h = hashlib.sha1(f"{a.size} {a.samples} {bpy.app.version}".encode())
+        for d, _, fs in sorted(os.walk(here)):
+            if set(os.path.relpath(d, here).split(os.sep)) & {".work", ".venv", "__pycache__", "cache"}:
+                continue
+            for f in sorted(fs):
+                if f.endswith((".py", ".json")):
+                    h.update(open(os.path.join(d, f), "rb").read())
+        self.path, self.key, self.total, self.n, self.t0, self.did = os.path.join(a.work, "bake.json"), h.hexdigest(), total, 0, time.time(), 0
+        try:
+            old = json.load(open(self.path, encoding="utf-8"))
+        except (OSError, ValueError):
+            old = {}
+        self.old = old["done"] if old.get("key") == self.key and os.path.isdir(a.out) else {}
+        self.done = dict(self.old)
+        if self.old:
+            print(f"接着上次的烘焙继续，已经做完 {len(self.old)} 步", flush=True)
+
+    def get(self, k):
+        return self.old.get(k)
+
+    def start(self, title):
+        self.n += 1
+        self.t = time.time()
+        left = ""
+        if self.did >= 3:
+            m = (time.time() - self.t0) / self.did * (self.total - self.n + 1) / 60
+            left = f"，照这个速度还要约 {max(1, round(m))} 分钟"
+        print(f"[{self.n}/{self.total}] {title}{left}", flush=True)
+
+    def end(self, k, v=1):
+        self.did += 1
+        self.done[k] = v
+        json.dump(dict(key=self.key, done=self.done), open(self.path + ".tmp", "w", encoding="utf-8"))
+        os.replace(self.path + ".tmp", self.path)
+        print(f"        完成，{time.time() - self.t:.0f} 秒", flush=True)
+
+
+NAMES = dict(room="墙、地面和家具", small="床上和桌上的东西", wet="厕所和阳台")
+
+
+def bake_static(L, objects, groups, a, man, st):
     """固定物件：每张图集 × 每层灯"""
     lighting.cycles(8)
     show(objects, lambda o: parts.occludes(o.name))
     for g in ATLAS:
         if a.only and g not in a.only.split(","):
             continue
-        t0 = time.time()
+        if st.get(g):
+            st.n += len(LAYERS) + 1
+            for name, v in st.get(g).items():
+                man["layers"].setdefault(name, {})[g] = v
+            continue
         for o in groups[g]:
             o.hide_render = True
+        st.start(f"{NAMES[g]}：脏旧痕迹")
         j = joined(groups[g])
         ids = bake_ids(j, a.size)
-        age = np.where((ids > 0)[..., None], bake_age(j, a.size), 1).astype("f4")
-        Image.fromarray((np.clip(age / 2, 0, 1) ** .5 * 255 + .5).astype("uint8")).save(os.path.join(a.out, f"age_{g}.webp"), quality=86, method=6)
-        if a.size > 2048:
-            Image.fromarray((np.clip(shrink(age, 2048) / 2, 0, 1) ** .5 * 255 + .5).astype("uint8")).save(os.path.join(a.out, f"age_{g}_2k.webp"), quality=84, method=6)
-        del age
-        print(f"  {g}：{len(groups[g])} 件，旧化层 {time.time() - t0:.0f} 秒", flush=True)
+        if not st.get(g + ".age"):
+            age = np.where((ids > 0)[..., None], bake_age(j, a.size), 1).astype("f4")
+            Image.fromarray((np.clip(age / 2, 0, 1) ** .5 * 255 + .5).astype("uint8")).save(os.path.join(a.out, f"age_{g}.webp"), quality=86, method=6)
+            if a.size > 2048:
+                Image.fromarray((np.clip(shrink(age, 2048) / 2, 0, 1) ** .5 * 255 + .5).astype("uint8")).save(os.path.join(a.out, f"age_{g}_2k.webp"), quality=84, method=6)
+            del age
+            st.end(g + ".age")
         pos = bake_pos(j, min(a.size, 2048))
         raws, total = {}, np.zeros((a.size, a.size, 3), "f4")
+        grow = lambda z: z.repeat(a.size // z.shape[0], 0).repeat(a.size // z.shape[0], 1)
         for name, title, k, q in LAYERS:
-            t = time.time()
+            st.start(f"{NAMES[g]}：{title}")
+            f = os.path.join(a.work, f"lm_{g}_{name}")
+            n, q, key = max(1024, int(a.size * k)), max(4, int(a.samples * q)), f"{g}.{name}"
+            h = n // 2
+            if st.get(key) == "dark":
+                continue
+            if st.get(key) and all(os.path.exists(f + t) for t in ("_raw.exr", "_dn.exr", "_iraw.exr", "_idn.exr")):
+                raws[name] = n
+                total += grow(read_exr(f + "_raw.exr", n)) + grow(read_exr(f + "_iraw.exr", h))
+                continue
             lighting.layer(name)
-            n = 256
-            probe = bake_light(j, n, 4)                       # 先用很小的图试一下，这盏灯照不到的图集就跳过
+            probe = bake_light(j, 256, 4)                     # 先用很小的图试一下，这盏灯照不到的图集就跳过
             if np.percentile(probe.max(2), 99.9) < lighting.FAINT[name]:      # 看最亮的千分之一：有的图集只有一面墙被照到
-                print(f"    {title}：照不到，跳过", flush=True)
+                print("        照不到，跳过", flush=True)
+                st.end(key, "dark")
                 continue
             # 直接照到的光有清楚的影子，按原尺寸烘；反弹光很柔但噪点多，用一半尺寸、两倍采样，再在同一块面里抹匀
-            n, q = max(1024, int(a.size * k)), max(4, int(a.samples * q))
-            f = os.path.join(a.work, f"lm_{g}_{name}")
             x = bake_light(j, n, q, f + "_raw.exr", "direct")
             denoise(f + "_raw.exr", f + "_dn", n)
-            h = n // 2
             y = calm(bake_light(j, h, q * 2, None, "indirect"), ids[::a.size // h, ::a.size // h])
             write_exr(y, f + "_iraw.exr")
             denoise(f + "_iraw.exr", f + "_idn", h)
             raws[name] = n
-            grow = lambda z: z.repeat(a.size // z.shape[0], 0).repeat(a.size // z.shape[0], 1)
             total += grow(x) + grow(y)
-            print(f"    {title}：{n} 像素，{time.time() - t:.0f} 秒", flush=True)
+            st.end(key)
         prep = {}
         for n in {m for v in raws.values() for m in (v, v // 2)}:
             i2 = ids[::a.size // n, ::a.size // n]
@@ -551,7 +609,11 @@ def bake_static(L, objects, groups, a, man):
         bpy.data.objects.remove(j)
         for o in groups[g]:
             o.hide_render = False
-        print(f"  {g} 完成，{(time.time() - t0) / 60:.1f} 分钟", flush=True)
+        st.t = time.time()
+        st.end(g, {name: man["layers"][name][g] for name in raws})
+        for name in raws:                                     # 这张图集好了，中间的大图可以删掉，省硬盘
+            for t in ("_raw", "_dn", "_iraw", "_idn"):
+                os.remove(os.path.join(a.work, f"lm_{g}_{name}{t}.exr"))
 
 
 def bake_move(objects, obs, a):
@@ -673,7 +735,9 @@ def bake_probes(L, objects, a, man):
 
 
 def run(L, objects, colliders, a):
-    if not a.only and not a.skip_light and os.path.isdir(a.out):       # 先清掉上一次的中间结果，避免新旧混在一起
+    light = not a.skip_light
+    st = Steps(a, len(ATLAS) * (len(LAYERS) + 1) + 2) if light else None
+    if light and not a.only and not st.old and os.path.isdir(a.out):       # 先清掉上一次的中间结果，避免新旧混在一起
         shutil.rmtree(a.out)
     os.makedirs(a.out, exist_ok=True)
     lighting.setup(L)
@@ -688,10 +752,19 @@ def run(L, objects, colliders, a):
         unwrap(groups[g], a.size if g != "move" else max(2048, a.size // 2))
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(a.work, "room_uv.blend"))
     man = dict(layers={})
-    if not a.skip_light:
-        bake_static(L, objects, groups, a, man)
-        bake_move(objects, groups["move"], a)
-        bake_probes(L, objects, a, man)
+    if light:
+        st.t0 = time.time()
+        bake_static(L, objects, groups, a, man, st)
+        st.start("能动的东西：自己的遮挡")
+        if not st.get("move"):
+            bake_move(objects, groups["move"], a)
+            st.end("move")
+        st.start("屋里各处的光，照亮能动的东西")
+        if st.get("probes"):
+            man["probes"] = st.get("probes")
+        else:
+            bake_probes(L, objects, a, man)
+            st.end("probes", man["probes"])
         json.dump(man, open(os.path.join(a.work, "light.json"), "w"))
     else:
         man = json.load(open(os.path.join(a.work, "light.json")))
