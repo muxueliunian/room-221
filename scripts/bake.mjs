@@ -1,5 +1,6 @@
 // 一条命令做完：搭建并烘焙 -> 压缩 -> 检查能不能走通。任何一步出错就停下，public/models/ 保持原样。
 // 用法：npm run bake -- [--size 4096] [--samples 128]，参数原样交给 modeling/build.py
+// 中途断了（关机、报错、按了 Ctrl+C），用同样的参数再运行一次就会接着烘
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -13,7 +14,7 @@ const run = (title, cmd, args) => {
   console.log(`\n== ${title}`);
   const r = spawnSync(cmd, args, { stdio: 'inherit', env: { ...process.env, PYTHONUTF8: '1' } });
   if (r.status !== 0) {
-    console.error(`\n“${title}”没有成功，已停止。`);
+    console.error(`\n“${title}”没有成功，已停止。${title === '搭建和烘焙' ? '再运行一次同样的命令，会从没做完的那一步接着烘。' : ''}`);
     process.exit(1);
   }
 };

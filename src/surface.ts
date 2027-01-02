@@ -168,11 +168,11 @@ float contact( vec3 p, vec3 n, vec3 toLight ) {
 		float far = mix( 0.015, 0.34, fract( k * 5.0 + 0.37 ) * fract( k * 5.0 + 0.37 ) );
 		vec3 q = p + n * 0.004 + d * far;
 		vec2 c = texture2D( uColumn, ( q.xz - uField.xy ) * uField.zw ).rg;
-		float g = 1.0 - far * 1.6;
+		float g = 1.0 / ( 1.0 + far * 11.0 );
 		s += g * smoothstep( c.x - 0.016, c.x + 0.006, q.y ) * ( 1.0 - smoothstep( - c.y - 0.006, - c.y + 0.016, q.y ) );
 		w += g;
 	}
-	s = min( s / w * 1.5, 1.0 );
+	s = min( s / w * 1.7, 1.0 );
 	return 1.0 - 0.92 * s / ( 0.35 + 0.65 * s );
 }
 #endif
@@ -269,7 +269,7 @@ float liL = max( lumOf( li ), 1e-7 );
 li += vec3( 0.9, 1.0, 1.12 ) * uAdapt.x * 0.014;
 liL += uAdapt.x * 0.014;
 float liK = uAdapt.x / liL;
-vec3 liSeen = li * ( liK > 1.0 ? pow( min( liK, 300.0 ), uAdapt.y ) : pow( max( liK, 0.3 ), 0.22 ) );
+vec3 liSeen = li * ( liK > 1.0 ? pow( min( liK, 300.0 ), uAdapt.y ) : pow( max( liK, 0.1 ), 0.42 ) );
 irradiance += liSeen * PI * relief;
 #if defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )
 	float specK = lumOf( li ) / max( uZoneLum, 1e-5 ) * 1.5;

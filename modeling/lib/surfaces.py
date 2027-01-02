@@ -203,10 +203,10 @@ def M_stone():
     grain = spec(n, 300, 900, .1, seed=36)
     spk, lit = dots(n, 15000, .45, 1.5, 37), dots(n, 9000, .45, 1.3, 38)
     big = dots(n, 900, 1.2, 2.6, 48, 2)
-    t = np.clip(.52 + .17 * cloud + .12 * mid - .15 * ridge - .12 * vein + .07 * spec(n, 90, 420, .5, seed=45), 0, 1)
-    c = lerp(rgb((168, 153, 127), np.ones((n, n))), rgb((215, 204, 183), np.ones((n, n))), t)
-    c = lerp(c, np.array((122, 103, 78.0)), np.clip(spk * .42 + big * .30, 0, 1))
-    c = lerp(c, np.array((236, 229, 214.0)), lit * .40) + grain[..., None] * 1.8
+    t = np.clip(.52 + .09 * cloud + .05 * mid - .10 * ridge - .07 * vein + .07 * spec(n, 90, 420, .5, seed=45), 0, 1)
+    c = lerp(rgb((168, 156, 133), np.ones((n, n))), rgb((204, 194, 173), np.ones((n, n))), t)
+    c = lerp(c, np.array((122, 103, 78.0)), np.clip(spk * .36 + big * .22, 0, 1))
+    c = lerp(c, np.array((222, 213, 194.0)), lit * .40) + grain[..., None] * 1.8
     s = scratches(n, px, 1900, 39, .045, .00022, .6)
     s2 = scratches(n, px, 40, 40, .11, .0007, .3)
     rub = np.clip(.5 + .5 * spec(n, 50, 300, .2, seed=42), 0, 1)
@@ -215,7 +215,7 @@ def M_stone():
     film = spec(n, 1, 12, 1.3, seed=44)
     grime = step(spec(n, 2, 40, 1.35, seed=61, warp=w), .55, 2.4)                          # 没拖干净的灰膜
     ring = np.exp(-np.abs(spec(n, 2, 16, 1.5, seed=62, warp=w) - 1.15) / .035)             # 水渍干了留下的边
-    c = lerp(c, np.array((138, 122, 98.0)), np.clip(grime * .30 + ring * .16, 0, 1))
+    c = lerp(c, np.array((122, 107, 84.0)), np.clip(grime * .15 + ring * .12, 0, 1))
     pit = dots(n, 420, .6, 2.1, 43, 3)
     c = lerp(c, np.array((104, 88, 66.0)), pit * .7)
     rough = .115 + .045 * np.maximum(film, -1) + .22 * s + .30 * s2 + .38 * scuff + .3 * pit + .20 * grime + .14 * ring
