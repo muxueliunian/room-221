@@ -167,7 +167,7 @@ float contact( vec3 p, vec3 n, vec3 toLight ) {
 		vec3 q = p + n * 0.004 + d * far;
 		vec2 c = texture2D( uColumn, ( q.xz - uField.xy ) * uField.zw ).rg;
 		float g = 1.0 - far * 1.6;
-		s += g * step( c.x - 0.004, q.y ) * step( q.y, - c.y + 0.004 );
+		s += g * smoothstep( c.x - 0.016, c.x + 0.006, q.y ) * ( 1.0 - smoothstep( - c.y - 0.006, - c.y + 0.016, q.y ) );
 		w += g;
 	}
 	s = min( s / w * 1.5, 1.0 );
@@ -276,7 +276,7 @@ export function patchChunks() {
 
 /** 给标准材质接上：按米铺的贴图、合成后的光照、取光点、接触阴影 */
 export function dress(m: THREE.MeshStandardMaterial, d: Detail | undefined, surfaces: Surfaces, shared: Shared, zone: Zone, move: boolean, thin: boolean) {
-  const def: Record<string, string | number> = { ...m.defines, TAPS: shared.lite ? 8 : 18 };
+  const def: Record<string, string | number> = { ...m.defines, TAPS: shared.lite ? 8 : 26 };
   const u: Record<string, THREE.IUniform> = {
     ...shared.probe,
     ...shared.contact,

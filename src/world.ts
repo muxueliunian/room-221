@@ -151,12 +151,12 @@ export async function loadWorld(renderer: THREE.WebGLRenderer, lite: boolean, pr
       mesh.material = mat;
     });
     scene.add(top);
-    if (atlas === 'move' && !/^(Fan_|Rocker_|Knob_|Cabinet_|\w+Door_Leaf)/.test(top.name)) contact.add(top);
+    if (atlas === 'move' && !/^(Fan_|Rocker_|Knob_|Cabinet_|\w+Door_Leaf|Water_|Jar_)/.test(top.name)) contact.add(top);
   }
 
   function pick(src: THREE.MeshStandardMaterial, atlas: string | undefined, zone: Zone, owner: string): THREE.Material {
     if (CLEAR[src.name]) {
-      const m = clearMaterial(src.name, manifest, lite);
+      const m = clearMaterial(src.name, manifest, lite, { ...rig.uniforms, uZoneLum: zones[0].lum });
       glassy.push(m);
       return m;
     }
