@@ -2,6 +2,7 @@
 import math
 import numpy as np
 from assets import fixtures as fx, openings, sanitary as san, soft
+from . import parts
 from .geom import Mesh, collide, rot, at, rrect, spline
 from .room import wall_with_holes
 
@@ -95,7 +96,7 @@ def balcony(L):
     m = Mesh("Basin_Green", (kx, ky, z + .24), dict(kind="basin", label="盆"), atlas="wet")
     san.basin(m, at(kx, ky, z + .247) @ rot("X", 9) @ rot("Y", 5))
     m.done()
-    collide(kx - .15, ky - .15, bx + .3, y1, 0, .5)
+    collide(kx - .15, ky - .15, bx + .3, y1, 0, .5, tag="Bucket")
 
 
 def bathroom(L):
@@ -177,7 +178,16 @@ def bathroom(L):
         w = .10 * (1 - .06 * min(1, dn * 5))
         return tx + .01 + (u - .5) * 2 * w, y0 + .055 + sg * r * abs(math.sin(q)) + (.007 * math.sin(u * 19 + sg) + .005 * math.sin(u * 8 + dn * 9)) * min(1, dn * 8), 1.52 + r * math.cos(q) - dn + .004 * math.sin(u * 7) * min(1, dn * 5)
 
-    m.sheet(fold, 30, 60, "towel_blue", .0065)
+    m.sheet(fold, 30, 60, "towel_blue", .0065, (.20, .80))
+    nu, nv = 10, 34
+    parts.store("Towel_Blue", np.array([fold(i / nu, j / nv) for j in range(nv + 1) for i in range(nu + 1)]), [q for j in range(nv) for i in range(nu) for a in (j * (nu + 1) + i,) for q in ((a, a + 1, a + nu + 2), (a, a + nu + 2, a + nu + 1))],
+                [j * (nu + 1) + i for j in range(nv + 1) if abs((j / nv - .46) * .80) < .022 for i in range(nu + 1)], [], mass=.25, tear=1, rod=[round(v, 4) for v in (tx - .14, 1.52, -(y0 + .055), tx + .18, 1.52, -(y0 + .055), .0085)])
+    m.done()
+    # 顶灯（吸顶圆灯）：照片里没拍到，按通道灯的样子补
+    lx, ly = (L.bx0 + L.bx1) / 2 + .05, (L.py0 + L.py1) / 2
+    m = Mesh("Light_Bath", (lx, ly, L.ph), dict(kind="light", label="厕所灯"), atlas="wet")
+    m.lathe([(0, -.062), (.050, -.060), (.092, -.050), (.118, -.032), (.126, -.012)], "tube_light", 40, (lx, ly, L.ph))
+    m.lathe([(.126, -.014), (.134, -.014), (.138, -.010), (.138, 0)], "white", 40, (lx, ly, L.ph))
     m.done()
     # 洗手区
     m = Mesh("Washbasin", (x0, (yc + y1) / 2, .8), dict(kind="basin", label="洗手台"), atlas="wet")

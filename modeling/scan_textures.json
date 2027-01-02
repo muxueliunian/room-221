@@ -1,7 +1,0 @@
-{
-  "说明": "扫描贴图（来源 ambientCG，CC0 1.0）。size：平铺一遍对应多少米，调大纹理变粗；strength：凹凸强度，0 看不出，1 是素材原样；enabled 改成 false 就用回程序生成的。改完直接重新运行 render.py 或 npm run bake，不用重新下载。",
-  "n_weave": { "asset": "Fabric030", "map": "NormalGL", "size": 0.16, "strength": 0.3, "enabled": true, "use": "被子、窗帘、床单等平纹布" },
-  "n_plaster": { "asset": "PaintedPlaster003", "map": "NormalGL", "size": 1.6, "strength": 0.6, "enabled": true, "use": "墙面、天花" },
-  "n_powder": { "asset": "PaintedMetal004", "map": "NormalGL", "size": 0.6, "strength": 0.6, "enabled": true, "use": "铁架、金属框、椅子" },
-  "smudge": { "asset": "Fingerprints001", "map": "Rough", "size": 0.8, "strength": 0.6, "enabled": true, "use": "各种表面的手印和油渍" }
-}

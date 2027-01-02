@@ -149,10 +149,15 @@ def air_conditioner(m, a):
     m.tube([(x0 + .02, -.05, z0 + .05), (x0 - .03, -.045, z0 + .05), (x0 - .07, -.03, z0 + .055), (x0 - .10, .01, z0 + .06)], .024, "offwhite", 12)
 
 
-def switch(m, M, rocker=1, round_=False):
-    """86 型面板。局部朝 +y，中心在原点。"""
+def switch(m, M, rocker=1, round_=False, part=""):
+    """86 型面板。局部朝 +y，中心在原点。part：plate 只做面板，key 只做能按的键或旋钮，不写就都做"""
     with m.under(M @ rot("X", -90)):
-        m.prism(rrect(.086, .086, .006, 4), .0085, "white", .0022, True)
+        if part != "key":
+            m.prism(rrect(.086, .086, .006, 4), .0085, "white", .0022, True)
+            for y in (-.0375, .0375) if round_ else ():
+                m.cyl((0, y, .0080), (0, y, .0090), .0022, "alu", 10)
+        if part == "plate":
+            return
         with m.under(at(0, 0, .0082)):
             if round_:
                 m.lathe([(0, .013), (.013, .0125), (.0165, .010), (.018, 0)], "offwhite", 28)
@@ -165,9 +170,6 @@ def switch(m, M, rocker=1, round_=False):
                     with m.under(at(cx, 0, 0) @ rot("X", 3.5)):
                         m.prism(rrect(w - .0015, .062, .002, 2), .0042, "white", .0012, True)
                 m.molding([(p[0], p[1], .0003) for p in rrect(.0585, .0645, .003, 3)], [(-.0006, 0), (0, .0004), (.0006, 0)], "grey_leg")
-        for y in (-.0375, .0375):
-            if round_:
-                m.cyl((0, y, .0080), (0, y, .0090), .0022, "alu", 10)
 
 
 def lever(m, M, plate=(.030, .19), L=.125, mat="alu", key=True):

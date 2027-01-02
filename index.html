@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <title>221 宿舍 3D 参观</title>
-    <meta name="claude:search" content="可以走进去参观的宿舍 3D 网页：两排上下铺和书桌、大门通道的柜子和鞋架、厕所、阳台。电脑用鼠标和 WASD，手机用触屏摇杆，也可以切到俯视总览。A walkable first-person 3D dorm room tour with an overview mode." />
+    <meta name="claude:search" content="可以走进去参观的宿舍 3D 网页：两排上下铺和书桌、大门通道的柜子和鞋架、厕所、阳台。电脑用鼠标和 WASD，手机用触屏摇杆，开关灯、调白天黑夜，椅子、瓶子和毛巾可以拖动，也可以切到俯视总览。A walkable first-person 3D dorm room tour with an overview mode." />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#23292e" />
     <link rel="stylesheet" href="/src/style.css" />
@@ -14,7 +14,23 @@
     <div id="hud" hidden>
       <p id="where" aria-live="polite"></p>
       <nav id="places" aria-label="快速前往"></nav>
-      <button id="overview" type="button" aria-pressed="false">俯视总览</button>
+      <div id="tools">
+        <button id="light" type="button" aria-expanded="false" aria-controls="panel">灯光和时间</button>
+        <button id="overview" type="button" aria-pressed="false">俯视总览</button>
+      </div>
+      <section id="panel" aria-label="灯光和时间" hidden>
+        <label for="hour">时间<output id="clock" for="hour"></output></label>
+        <input id="hour" type="range" min="0" max="24" step="0.25" />
+        <div id="times">
+          <button type="button" data-h="7">清晨</button>
+          <button type="button" data-h="14">白天</button>
+          <button type="button" data-h="16.8">傍晚</button>
+          <button type="button" data-h="22">夜里</button>
+        </div>
+        <div id="lamps"></div>
+        <button id="reset" type="button">东西放回原处</button>
+      </section>
+      <p id="tag" hidden></p>
       <p id="hint"></p>
       <div id="stick" aria-hidden="true"><i></i></div>
     </div>

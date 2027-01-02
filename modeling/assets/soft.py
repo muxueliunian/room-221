@@ -1,6 +1,7 @@
 """软的东西：枕头、被子、衣服、毛巾、塑料袋、窗帘。全部用布料模拟，再加缝线、拉链、包边。"""
 import math
 import numpy as np
+from lib import parts
 from lib.geom import Mesh, at, rot
 from lib.sim import bend_over, cached, curve, line, panel, relax, simulate, smooth_loop, trace, two_layer
 
@@ -363,6 +364,7 @@ def towel_hang(m, key, M, w, h, mat, pins, solids=(), th=.007, frames=46, bands=
     pin = [i for i in range(len(P0)) if P0[i, 1] > h - .022 and min(abs(P0[i, 0] / w - p) for p in pins) < .035]
     P = cached(key, (np.round(V, 4).tobytes(), repr(solids), tuple(pin), frames, bend), lambda: dict(V=simulate(V, T, solids, frames, 0, (), pin, 10, bend, .35, self_d=.007, dist=.006, quality=4, damp=4)))["V"].astype(float)
     P = smooth_loop(relax(P, T, 1), nb, 2)
+    parts.coarse(m.name, P0, T, P, .026, pins=lambda x, y: y > h - .020 and min(abs(x / w - p) for p in pins) < .045, mass=.45, tear=1)
     shell(m, P, T, P0, nb, th, mat)
     m.tube([tuple(p) for p in P[:nb]], th * .82, mat, 7, closed=True)       # 蓬松的厚边
     if bands:
@@ -482,6 +484,7 @@ def curtain(m, key, rail, x0, x1, bottom, sweep=0.0, tuck=None, solids=(), mat="
     pin = [i for i in range(len(P0)) if P0[i, 1] > h - .02]
     P = cached(key, (np.round(V, 4).tobytes(), repr(solids), len(pin)), lambda: dict(V=simulate(V, T, solids, 30, 0, (), pin, 14, .5, .35, self_d=.010, dist=.008, quality=4, damp=4)))["V"].astype(float)
     P = smooth_loop(relax(P, T, 3), nb, 2)
+    parts.coarse(m.name, P0, T, P, .062, rail=lambda a, b: b > h - .01, mass=1.1, span=[round(x0, 3), round(x1, 3)])
     shell(m, P, T, P0, nb, .004, mat, True)
     for yy in (h - .055, .055):
         for up in (.0028, -.0028):

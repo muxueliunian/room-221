@@ -27,8 +27,7 @@ a = ap.parse_args()
 from assets import STUDIO  # noqa: E402
 
 tex = os.path.join(a.work, "tex")
-if not os.path.exists(os.path.join(tex, "smudge.png")) or os.path.getmtime(os.path.join(HERE, "lib", "textures.py")) > os.path.getmtime(os.path.join(tex, "smudge.png")):
-    textures.build(tex)
+textures.build(tex)
 L = layout.load(os.path.join(HERE, "dimensions.json"))
 for name in a.names:
     t = time.time()

@@ -1,5 +1,5 @@
-"""灯光、设备选择和两种氛围。
-平时（day）：日光灯开着，阳台门和窗进天光，只有一片朝上的柔光代替地面的反光。
+"""灯光、设备选择、分层。
+出静态图时有两种氛围。平时（day）：日光灯开着，阳台门和窗进天光。
 阳光（sun）：下午的太阳从阳台门斜照进来，关灯，空气里有薄薄的浮尘。照片里没有这种光，是另做的氛围。"""
 import math
 import os
@@ -8,7 +8,16 @@ import bpy
 SUN = dict(azimuth=-5, elevation=20)      # 度。方位角 0 为正对阳台门，负数为从左侧照进来
 
 
+_device = None
+
+
 def pick_device():
+    global _device
+    _device = _device or _pick()
+    return _device
+
+
+def _pick():
     """OptiX > CUDA > HIP > oneAPI > Metal > CPU。环境变量 ROOM221_DEVICE=CPU 可以强制用处理器。"""
     want = os.environ.get("ROOM221_DEVICE", "").upper()
     if want != "CPU":
@@ -40,9 +49,16 @@ def _area(name, loc, size, energy, rot=(0, 0, 0), color=(1, 1, 1)):
     return o
 
 
+RIG = {}                                  # 层名 -> 灯
+GLOW = {"screen": 1.6, "screen_game": 2.6, "screen_laptop": 2.2, "led_blue": 3.0}
+# 试烘时比这还暗就当照不到
+# 反弹光的亮度上限：压噪点用。太阳光斑本身很亮，上限低了屋里会暗得不真实
+CLAMP = dict(sun=40, sky=12)
+FAINT = dict(sky=.004, sun=.01, tube1=.002, tube2=.002, passage=.002, bath=.002, screens=.0006)
+
+
 def setup(L, mood="day"):
     sc = bpy.context.scene
-    sun = mood == "sun"
     w = bpy.data.worlds.new("Sky")
     sc.world = w
     w.use_nodes = True
@@ -58,37 +74,76 @@ def setup(L, mood="day"):
     m = e.new(.10)
     m.color = (.42, .48, .38, 1)
     nt.links.new(rp.outputs[0], bg.inputs["Color"])
-    bg.inputs["Strength"].default_value = 34.0 if sun else 2.6
 
     # 光门：告诉渲染器天光只从门窗进来，同样的采样数噪点少很多，不增加亮度
+    RIG.clear()
+    RIG["sky"] = []
     d, wn = L.D["balcony_door"], L.D["windows"]
     for i, (x0, x1, z0, z1) in enumerate([(d["x0"], d["x1"], 0, d["transom_top"])] + [(wn[q]["x0"], wn[q]["x1"], *wn[r]) for q in ("left", "right") for r in ("lower", "upper")]):
         o = _area(f"Portal_{i}", ((x0 + x1) / 2, L.W + .03, (z0 + z1) / 2), (x1 - x0, z1 - z0), 1, (-math.pi / 2, 0, 0))
         o.data.cycles.is_portal = True
+        RIG["sky"].append(o)
+    o = _area("Portal_Balcony", ((L.x0 + L.x1) / 2, L.bal + .02, 1.75), (L.x1 - L.x0, 1.5), 1, (-math.pi / 2, 0, 0))
+    o.data.cycles.is_portal = True
+    RIG["sky"].append(o)
 
     x, H, n = L.D["room"]["aisle_center_x"], L.H, L.D["lights"]["tube_length"]
-    k = 0.0 if sun else 1.0
+    # 灯管：细长的光源，朝下一条、朝上从灯架反出来一条
+    for i, y in enumerate(L.D["lights"]["tube_y"]):
+        RIG[f"tube{i + 1}"] = [_area(f"L_tube_{i}", (x, y, H - .075), (n, .026), 44, color=(1, .965, .90)),
+                               _area(f"L_tube_up_{i}", (x, y, H - .066), (n, .10), 24, (math.pi, 0, 0), (1, .965, .90))]
+    RIG["passage"] = [_area("L_passage", ((L.pw + L.pc) / 2, L.py0 + 1.1, L.ph - .07), (.22, .22), 15, color=(1, .97, .92))]
+    RIG["bath"] = [_area("L_bath", ((L.bx0 + L.bx1) / 2 + .05, (L.py0 + L.py1) / 2, L.ph - .07), (.22, .22), 18, color=(1, .98, .94))]
+    a, el = math.radians(SUN["azimuth"]), math.radians(SUN["elevation"])
+    d = bpy.data.lights.new("Sun", "SUN")
+    d.energy, d.angle, d.color = 40, math.radians(.9), (1, .80, .56)
+    o = bpy.data.objects.new("Sun", d)
+    o.rotation_euler = (math.pi / 2 - el, 0, math.pi + a)
+    sc.collection.objects.link(o)
+    RIG["sun"] = [o]
+    RIG["screens"] = []
     tube = bpy.data.materials.get("tube_light")
     if tube:
         b = next(q for q in tube.node_tree.nodes if q.type == "BSDF_PRINCIPLED")
-        b.inputs["Emission Strength"].default_value = 14 * k
         b.inputs["Emission Color"].default_value = (1, .97, .90, 1)
-    if k:
-        # 灯管：细长的光源
-        for i, y in enumerate(L.D["lights"]["tube_y"]):
-            _area(f"L_tube_{i}", (x, y, H - .075), (n, .026), 34, color=(1, .965, .90))
-            _area(f"L_tube_up_{i}", (x, y, H - .066), (n, .10), 20, (math.pi, 0, 0), (1, .965, .90))
-        # 地面和桌面反上去的光：朝上的大片柔光，只照天花和上半截墙，再弹回下铺，天花不发灰、床底看得清
-        _area("L_bounce", (x, L.y0 / 2, 1.75), (1.3, 4.3), 30, (math.pi, 0, 0), (1, .975, .94))
-        _area("L_passage", ((L.pw + L.pc) / 2, L.py0 + 1.1, L.ph - .07), (.22, .22), 15, color=(1, .97, .92))
-        _area("L_bath", ((L.bx0 + L.bx1) / 2 + .05, (L.py0 + L.py1) / 2, L.ph - .02), (.24, .24), 24, color=(1, .98, .94))
+    if mood == "sun":
+        turn_on({"sky", "sun"}, 34.0)
+        o.data.energy, o.data.color = 82, (1, .76, .50)
     else:
-        a, el = math.radians(SUN["azimuth"]), math.radians(SUN["elevation"])
-        d = bpy.data.lights.new("Sun", "SUN")
-        d.energy, d.angle, d.color = 82, math.radians(.7), (1, .76, .50)
-        o = bpy.data.objects.new("Sun", d)
-        o.rotation_euler = (math.pi / 2 - el, 0, math.pi + a)
-        sc.collection.objects.link(o)
+        turn_on({"sky", "tube1", "tube2", "passage", "bath", "screens"})
+
+
+def turn_on(names, sky=2.6):
+    """只开这几组灯，别的全关"""
+    for k, obs in RIG.items():
+        for o in obs:
+            o.hide_render = k not in names
+    w = bpy.context.scene.world
+    next(n for n in w.node_tree.nodes if n.type == "BACKGROUND").inputs["Strength"].default_value = sky if "sky" in names else 0
+    on = {"tube_light": 14 if names & {"tube1", "tube2"} else 0}
+    for m, v in {**GLOW, **on}.items():
+        q = bpy.data.materials.get(m)
+        if q:
+            b = next(n for n in q.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+            b.inputs["Emission Strength"].default_value = v if m == "tube_light" or "screens" in names else 0
+
+
+def layer(name):
+    """烘焙用：只留一层光。white 是均匀的白光，用来记录物件自己的遮挡"""
+    bpy.context.scene.cycles.sample_clamp_indirect = CLAMP.get(name, 6)
+    bg = next(n for n in bpy.context.scene.world.node_tree.nodes if n.type == "BACKGROUND")
+    ramp = next(n for n in bpy.context.scene.world.node_tree.nodes if n.type == "VALTORGB")
+    nt = bpy.context.scene.world.node_tree
+    for k in list(bg.inputs["Color"].links):
+        nt.links.remove(k)
+    if name == "white":
+        turn_on(set())
+        bg.inputs["Color"].default_value, bg.inputs["Strength"].default_value = (1, 1, 1, 1), 1
+        return
+    nt.links.new(ramp.outputs[0], bg.inputs["Color"])
+    turn_on({name})
+    tube = bpy.data.materials.get("tube_light")       # 灯管本身看着亮就行，照明由面光源负责，不重复算
+    next(n for n in tube.node_tree.nodes if n.type == "BSDF_PRINCIPLED").inputs["Emission Strength"].default_value = 0
 
 
 def haze(L, density=.010):

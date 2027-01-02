@@ -9,7 +9,8 @@ export const CLEAR: Record<string, Clear> = {
   water: { a: 0.05, e: 0.75, p: 1.3, k: 0.6, ior: 1.33, b: 1 },
   water_top: { a: 0.10, e: 0.6, p: 1.6, k: 1.6, ior: 1.33, b: 1 },
   water_bottle: { a: 0.04, e: 0.5, p: 1.8, k: 1.3, ior: 1.2, b: 1 },
-  film_clear: { a: 0.04, e: 0.3, p: 1.3, k: 1.25, ior: 1.05, b: 2.5 },
+  glass: { a: 0.02, e: 0, p: 2, k: 1, ior: 1, b: 0 },
+  film_clear: { a: 0.03, e: 0.16, p: 1.6, k: 0.8, ior: 1.05, b: 2.5 },
 };
 
 const vert = `
@@ -24,7 +25,7 @@ void main() {
 
 const frag = `
 uniform samplerCube env;
-uniform float a, e, p, k, ior, blur;
+uniform float a, e, p, k, ior, blur, gain;
 uniform vec3 lo, hi, eye, tint;
 varying vec3 vW;
 varying vec3 vN;
@@ -32,7 +33,7 @@ varying vec3 vN;
 vec3 room( vec3 d ) {
 	vec3 inv = 1.0 / d;
 	vec3 f = max( ( hi - vW ) * inv, ( lo - vW ) * inv );
-	vec3 c = textureCube( env, ( vW + d * min( min( f.x, f.y ), f.z ) - eye ) * vec3( -1.0, 1.0, 1.0 ), blur ).rgb;
+	vec3 c = textureCube( env, ( vW + d * min( min( f.x, f.y ), f.z ) - eye ) * vec3( -1.0, 1.0, 1.0 ), blur ).rgb * gain;
 	return mix( vec3( dot( c, vec3( 0.3, 0.6, 0.1 ) ) ), c, 0.45 ); // 塑料和水本身没有颜色，周围木色收一收
 }
 void main() {
@@ -43,7 +44,7 @@ void main() {
 	float rim = pow( 1.0 - nv, p );
 	vec3 r = room( reflect( - V, N ) );
 	float l = dot( r, vec3( 0.3, 0.6, 0.1 ) );
-	vec3 c = r * ( 0.04 + 0.96 * pow( 1.0 - nv, 5.0 ) ) * k + r * l * l * 0.06 * k;
+	vec3 c = r * ( 0.04 + 0.96 * pow( 1.0 - nv, 5.0 ) ) * k + r * min( l * l, 9.0 ) * 0.05 * k;
 	float o = a + e * rim;
 	c += room( refract( - V, N, 1.0 / ior ) ) * tint * o;
 	gl_FragColor = vec4( c, o );
@@ -58,7 +59,7 @@ export function clearMaterial(name: string, m: Manifest, lite: boolean) {
     vertexShader: vert,
     fragmentShader: frag,
     uniforms: {
-      env: { value: null }, a: { value: c.a }, e: { value: c.e }, p: { value: c.p }, k: { value: c.k }, ior: { value: c.ior }, blur: { value: c.b },
+      env: { value: null }, gain: { value: 1 }, a: { value: c.a }, e: { value: c.e }, p: { value: c.p }, k: { value: c.k }, ior: { value: c.ior }, blur: { value: c.b },
       lo: { value: new THREE.Vector3(r.x0, 0, r.z0) }, hi: { value: new THREE.Vector3(r.x1, m.height, r.z1) },
       eye: { value: new THREE.Vector3((r.x0 + r.x1) / 2, 1.5, (r.z0 + r.z1) / 2) }, tint: { value: new THREE.Color(0xe4ecf0) },
     },

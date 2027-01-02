@@ -240,7 +240,7 @@ def suitcase(name, x, y, deg, w, d, h, mat="suitcase", ribs=7, frame=False, lay=
         d, h = h, d
     a = math.radians(deg)
     ex, ey = abs(w / 2 * math.cos(a)) + abs(d / 2 * math.sin(a)), abs(w / 2 * math.sin(a)) + abs(d / 2 * math.cos(a))
-    collide(x - ex, y - ey, x + ex, y + ey, 0, h)
+    collide(x - ex, y - ey, x + ex, y + ey, 0, h, tag=name)
 
 
 def fold_table(m, M, top="light_wood", pad=True):
@@ -409,7 +409,7 @@ def broom_set(L):
             m.tube([(s * .004, qy - .012, .692), (s * .014, qy - .020, .692), (s * .0145, qy - .032, .692), (s * .0095, qy - .040, .692)], .0036, "mint", 8)
             m.box((s * .0145 - .0036, qy - .034, .680), (s * .0145 + .0036, qy - .014, .704), "mint", .0015)
     m.done()
-    collide(L.pw, L.py0, L.pw + .29, by + .16, 0, .8)
+    collide(L.pw, L.py0, L.pw + .29, by + .16, 0, .8, tag="Dustpan_Entry")
 
 
 def _pole(m, x, y, z0):

@@ -7,6 +7,8 @@ from mathutils import Matrix, Vector
 OBJECTS = []
 TEX_SIZE = {}
 COLLIDERS = []
+BOXES = {}
+CLOTHS = {}                                                   # 网页里能拉动的布：名字 -> 粗网格
 
 
 def rot(axis, deg):
@@ -28,6 +30,7 @@ class Mesh:
         self.M = Matrix.Identity(4)
         self.props = props or {}
         self.atlas = atlas
+        self.boxes = []                                       # 方方正正的板、柱，给网页的物理碰撞用
 
     # ---- 底层 ----
     def add(self, verts, faces, mat, smooth=False, uvs=None, lm=None, nrm=None):
@@ -81,6 +84,9 @@ class Mesh:
         x0, y0, z0 = (min(a[i], b[i]) for i in range(3))
         x1, y1, z1 = (max(a[i], b[i]) for i in range(3))
         d = min(bevel, (x1 - x0) * 0.4, (y1 - y0) * 0.4, (z1 - z0) * 0.4)
+        q = [self.M @ Vector(p) for p in ((x0, y0, z0), (x1, y1, z1), (x1, y0, z0))]
+        if abs(q[2][1] - q[0][1]) < 1e-4 or abs(q[2][0] - q[0][0]) < 1e-4:       # 没有斜着放的才算
+            self.boxes.append([[min(q[0][i], q[1][i]) for i in range(3)], [max(q[0][i], q[1][i]) for i in range(3)]])
         if d <= 0:
             v = [(x, y, z) for z in (z0, z1) for y in (y0, y1) for x in (x0, x1)]
             f = [(0, 2, 3, 1), (4, 5, 7, 6), (0, 1, 5, 4), (2, 6, 7, 3), (0, 4, 6, 2), (1, 3, 7, 5)]
@@ -340,6 +346,7 @@ class Mesh:
         for k, val in self.props.items():
             ob[k] = val
         ob["atlas"] = self.atlas
+        BOXES[self.name] = self.boxes
         OBJECTS.append(ob)
         return ob
 

@@ -14,6 +14,10 @@ export class Player {
   /** 坐在上铺时为真；这时只能转头 */
   seated = false;
   onStandUp?: () => void;
+  /** 走动时推开挡路的东西，可能会改 pos */
+  onStep?: (pos: THREE.Vector3, vel: THREE.Vector2) => void;
+  private low = false;
+  private eye = EYE;
 
   private readonly keys = new Set<string>();
   private readonly vel = new THREE.Vector2();
@@ -28,7 +32,8 @@ export class Player {
   ) {
     this.solid = man.colliders.filter((c) => c.y1 > 0.25 && c.y0 < EYE);
     addEventListener('keydown', (e) => {
-      if (!this.enabled || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (!this.enabled || e.ctrlKey || e.metaKey || e.altKey || (e.target instanceof HTMLInputElement && e.code.startsWith('Arrow'))) return;
+      if (e.code === 'KeyC' && !e.repeat) this.low = !this.low;
       if (/^(Key[WASDQE]|Arrow|Shift)/.test(e.code)) {
         this.keys.add(e.code);
         if (e.code.startsWith('Arrow')) e.preventDefault();
@@ -59,6 +64,8 @@ export class Player {
 
   sit(s: Seat) {
     this.seated = true;
+    this.low = false;
+    this.eye = EYE;
     this.pos.set(s.x, s.y - EYE, s.z);
     this.yaw = THREE.MathUtils.degToRad(s.yaw);
     this.pitch = THREE.MathUtils.degToRad(s.pitch);
@@ -78,10 +85,28 @@ export class Player {
     this.restStick();
   }
 
+  /** 手指停住改成拿东西时，转头或走动让出这根手指 */
+  letGo(id: number) {
+    if (this.walk?.id === id) {
+      this.walk = null;
+      this.restStick();
+    }
+    if (this.look?.id === id) this.look = null;
+  }
+
+  get speed() {
+    return this.seated ? 0 : this.vel.length();
+  }
+
   private turn(dx: number, dy: number, k: number) {
     if (!this.enabled) return;
     this.yaw -= dx * k;
     this.pitch = THREE.MathUtils.clamp(this.pitch - dy * k, -1.45, 1.45);
+  }
+
+  /** 手指按在这里会变成走动摇杆 */
+  inStick(x: number, y: number) {
+    return !this.walk && x < innerWidth * 0.45 && y > innerHeight * 0.35;
   }
 
   private down(e: PointerEvent) {
@@ -91,7 +116,7 @@ export class Player {
       if (e.button !== 0 || document.pointerLockElement === this.el) return;
       this.look = { id: e.pointerId, x: e.clientX, y: e.clientY };
       this.el.classList.add('dragging');
-    } else if (!this.walk && e.clientX < innerWidth * 0.45 && e.clientY > innerHeight * 0.35) {
+    } else if (this.inStick(e.clientX, e.clientY)) {
       this.walk = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 };
       this.stick.style.left = `${e.clientX}px`;
       this.stick.style.top = `${e.clientY}px`;
@@ -165,10 +190,12 @@ export class Player {
     for (let i = 0; i < steps; i++) {
       this.pos.x += (this.vel.x * dt) / steps;
       this.pos.z += (this.vel.y * dt) / steps;
+      if (i % 2 === 0) this.onStep?.(this.pos, this.vel);
       this.collide();
     }
     if (!this.seated) this.pos.y += (this.floorAt(this.pos.x, this.pos.z) - this.pos.y) * Math.min(1, dt * 10);
-    cam.position.set(this.pos.x, this.pos.y + EYE, this.pos.z);
+    this.eye = THREE.MathUtils.damp(this.eye, this.low && !this.seated ? 0.85 : EYE, 9, dt);
+    cam.position.set(this.pos.x, this.pos.y + this.eye, this.pos.z);
     cam.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
   }
 

@@ -126,8 +126,10 @@ def right_row(L):
     m.done()
     # 枕头、花被、格子毯子（2026-12-31 照片）
     bed = [("box", (f + .02, L.b1, top - .3), (w, L.b0, top + .002)), ("box", (w - .004, L.b1, top - .3), (w + .3, L.b0, top + 1.0))]
-    m = Mesh("Pillows_Right", (f + .24, L.b0 - .56, top + .1), dict(kind="pillow", label="枕头"))
+    m = Mesh("Pillow_Pink", (f + .29, L.b0 - .44, top + .150), dict(kind="pillow", label="粉格枕头"))
     soft.pillow(m, "", at(f + .29, L.b0 - .44, top + .150) @ rot("Z", -74) @ rot("X", 58), .50, .40, "check_pink", 4, 5)
+    m.done()
+    m = Mesh("Pillow_Yellow", (f + .20, L.b0 - .58, top + .135), dict(kind="pillow", label="黄格小枕头"))
     soft.pillow(m, "", at(f + .20, L.b0 - .58, top + .135) @ rot("Z", -68) @ rot("X", 50), .38, .32, "check_yellow", 3, 9)
     m.done()
     m = Mesh("Quilt_Floral", props=dict(kind="blanket", label="花被"))
@@ -191,19 +193,25 @@ def right_desk(L, fx, dz):
     m = Mesh("Desk_Mat", (fx, y0 - .34, dz), dict(kind="mat", label="桌垫"))
     daily.desk_mat(m, L, fx + .30, y0 - .12, y0 - .52, dz)
     m.done()
-    m = Mesh("Bottles_Right")
+    m = Mesh("Water_White", (fx + .075, L.b1 - .09, dz), dict(kind="bottle", label="空水瓶"))
     daily.water_bottle(m, at(fx + .075, L.b1 - .09, dz), "white", None, .20)
+    m.done()
+    m = Mesh("Jar_Clear", (fx + .155, L.b1 - .085, dz), dict(kind="bottle", label="塑料罐"))
     # 直筒塑料罐，罐身一道深红箍
     m.lathe([(0, .002), (.036, .002), (.039, .006), (.039, .150), (.0365, .156)], "water_bottle", 32, (fx + .155, L.b1 - .085, dz))
     m.lathe([(.0400, .110), (.0400, .124)], "sweater", 32, (fx + .155, L.b1 - .085, dz))
     m.lathe([(.0385, .150), (.0395, .152), (.0395, .163), (.037, .165), (0, .165)], "alu", 32, (fx + .155, L.b1 - .085, dz))
+    m.done()
+    m = Mesh("Water_Blue", (fx + .165, y0 - .72, dz), dict(kind="bottle", label="矿泉水"))
     daily.water_bottle(m, at(fx + .165, y0 - .72, dz) @ rot("Z", -30))
     m.done()
     m = Mesh("Desk_Items_Right")
     papers(m, at(fx + .10, L.b1 - .13, dz) @ rot("Z", 74), 2, 3)
     soft.plastic_bag(m, "desk_bag", at(fx + .27, L.b1 - .10, dz) @ rot("Z", 80), [("box", (fx, L.b2, dz - .2), (L.x1 - .01, L.b1, dz))], w=.20, h=.20)
-    clock(m, at(fx + .50, L.b2 + .40, dz) @ rot("Z", 200))
     papers(m, at(fx + .24, L.b2 + .42, dz) @ rot("Z", 100), 3, 8)
+    m.done()
+    m = Mesh("Desk_Clock", (fx + .50, L.b2 + .40, dz), dict(kind="clock", label="小台钟"))
+    clock(m, at(fx + .50, L.b2 + .40, dz) @ rot("Z", 200))
     m.done()
     m = Mesh("Monitor_Right", (fx + .33, y0 - .70, dz), dict(kind="monitor", label="显示器"))
     tech.monitor(m, at(fx + .335, y0 - .74, dz) @ rot("Z", -84), "screen")
@@ -224,7 +232,7 @@ def window_side(L, f, w):
     m = Mesh("Box_Black", (f - .54, L.b0 - .69, 0), dict(kind="box", label="包装盒"))
     daily.tall_box(m, at(f - .54, L.b0 - .69, 0) @ rot("Z", -2))
     m.done()
-    collide(f - .612, L.b0 - .845, f - .468, L.b0 - .535, 0, .42)
+    collide(f - .612, L.b0 - .845, f - .468, L.b0 - .535, 0, .42, tag="Box_Black")
     tx, ty = f - .10, L.b0 - .625
     m = Mesh("Table_White", (tx, ty, 0), dict(kind="table", label="小桌"))
     stuff.fold_table(m, at(tx, ty, 0) @ rot("Z", 1), "offwhite", False)
@@ -241,7 +249,7 @@ def window_side(L, f, w):
     m = Mesh("Carton_Open", (f - .29, L.b0 - .245, 0), dict(kind="box", label="纸箱"))
     stuff.carton(m, at(f - .29, L.b0 - .245, 0) @ rot("Z", 3), .33, .25, .315, open_=True, seed=5)
     m.done()
-    collide(f - .46, L.b0 - .38, f - .12, L.b0 - .115, 0, .33)
+    collide(f - .46, L.b0 - .38, f - .12, L.b0 - .115, 0, .33, tag="Carton_Open")
     # 床下
     m = Mesh("Underbed_Right")
     stuff.carton(m, at(f + .42, L.b0 - .34, 0) @ rot("Z", 96), .36, .30, .24, open_=True, seed=8)
@@ -249,9 +257,11 @@ def window_side(L, f, w):
     soft.plastic_bag(m, "print_bag", at(f + .40, L.b0 - .34, .25) @ rot("Z", 70), solid, w=.30, h=.30, print_="red", p=1.4)
     stuff.carton(m, at(f + .22, L.b1 + .50, 0) @ rot("Z", -12), .36, .30, .30, seed=6)
     m.done()
-    m = Mesh("Shoes_White", props=dict(kind="shoes", label="鞋"))
-    shoes.pair(m, f - .20, L.b0 - .93, 118, .108, skew=9, **shoes.CHUNKY)
-    m.done()
+    for sd, n in ((-1, "L"), (1, "R")):
+        M = shoes.one(f - .20, L.b0 - .93, 118, sd, .108, skew=9)
+        m = Mesh("Shoe_White_" + n, tuple(M.translation), dict(kind="shoes", label="运动鞋"))
+        shoes.shoe(m, M, **shoes.CHUNKY)
+        m.done()
 
 
 def soft_bag(m, M):
@@ -352,9 +362,12 @@ def middle(L):
     # 左排：蓝椅上可乐瓶和扁盒，办公椅背搭外套，雨伞挂在扶手上
     x, y, a = CHAIRS[1][1:]
     T = at(x, y, .452) @ rot("Z", a)
-    m = Mesh("Seat_Items_Left")
+    m = Mesh("Cola", tuple((T @ at(.135, .045, -.004)).translation), dict(kind="bottle", label="可乐瓶"))
     with m.under(T):
         stuff.bottle(m, .135, .045, -.004, "red", "label_red", .235, .0335, liquid="cola", level=.20)
+    m.done()
+    m = Mesh("Flat_Box", tuple((T @ at(-.055, .02, 0)).translation), dict(kind="box", label="扁盒子"))
+    with m.under(T):
         with m.under(at(-.055, .02, .000) @ rot("Z", 8)):
             m.prism(rrect(.235, .170, .012, 4), .026, "black", .003, True)
             with m.under(at(.012, -.006, .0262) @ rot("Z", 5)):
@@ -392,7 +405,7 @@ def middle(L):
     B = at(x, y, 0) @ rot("Z", a)
     K = at(.475, -3.17, .300) @ rot("Z", 12) @ rot("Y", 3)          # 前袋朝过道和镜头
     daily.pack(m, K, .60, .162, .090, straps=False, teeth=False, slump=True)
-    collide(.28, -3.32, .66, -3.02, 0, 1.0)
+    collide(.28, -3.32, .66, -3.02, 0, 1.0, tag="Office_Chair_2")
     V3 = __import__("mathutils").Vector
     for s_ in (-1, 1):                                   # 肩带挂到靠背上沿
         a0, a1 = K @ V3((s_ * .050 + .045, .03, .50)), K @ V3((s_ * .048 + .045, .05, .61))
@@ -403,7 +416,7 @@ def middle(L):
     m.done()
     x, y, a = CHAIRS[2][1:]
     seat = ("box", (x - .19, y - .19, .20), (x + .19, y + .19, .450))
-    m = Mesh("Seat_Bags_Right")
+    m = Mesh("Seat_Bags_Right", props=dict(label="袋子"))
     soft.plastic_bag(m, "green_bag", at(x - .03, y - .02, .455) @ rot("Z", a + 30), [seat], "bag_green", .38, .48, 4.0, film=True)
     with m.under(at(x + .105, y + .06, .452) @ rot("Z", a - 18) @ rot("X", 6)):
         stuff.paper_bag(m, at(0, 0, 0), .20, .11, .25, "cardboard", "brown")
@@ -442,12 +455,14 @@ def middle(L):
     m.done()
 
     # 过道：米白拖鞋、纸巾、碎屑
-    m = Mesh("Slippers", props=dict(kind="shoes", label="拖鞋"))
-    shoes.slide(m, at(.255, -2.215, 0) @ rot("Z", -68), "eva_crackle", "eva", False)
-    shoes.slide(m, at(.155, -2.455, 0) @ rot("Z", -97) , "eva_crackle", "eva", False)
+    for n, x_, y_, a_ in (("Slipper_1", .255, -2.215, -68), ("Slipper_2", .155, -2.455, -97)):
+        m = Mesh(n, (x_, y_, 0), dict(kind="shoes", label="拖鞋"))
+        shoes.slide(m, at(x_, y_, 0) @ rot("Z", a_), "eva_crackle", "eva_crackle", False)
+        m.done()
+    m = Mesh("Tissue_Ball", (.445, -2.045, 0), dict(kind="paper", label="纸团"))
+    daily.tissue_ball(m, at(.445, -2.045, 0) @ rot("Z", 38), 3, .070)
     m.done()
     m = Mesh("Floor_Bits")
-    daily.tissue_ball(m, at(.445, -2.045, 0) @ rot("Z", 38), 3, .070)
     m.tube(spline([(-.262, -2.42, .004), (-.240, -2.405, .010), (-.226, -2.420, .006), (-.208, -2.412, .004)], 4), .0030, "brown", 5)
     daily.crumbs(m, [(-.42, -2.42, .22, 16), (.05, -1.9, .55, 14), (.1, -3.1, .55, 16), (-.05, -3.9, .45, 12), (.15, -1.0, .35, 8), (-.45, -1.2, .25, 6)])
     m.done()
@@ -462,14 +477,20 @@ def middle(L):
     m.lathe([(0, -.030), (.007, -.022), (.009, -.008), (.004, 0), (0, .002)], "bolt", 12, (fx - .062, L.b1 + .002, dz - .262))
     m.tube([(fx - .062, L.b1 + .002, dz - .236), (fx - .062, L.b1 + .002, dz - .262)], .0012, "chrome", 5)
     m.done()
-    m = Mesh("Desk_Items_Left")
+    m = Mesh("Bowl", (lx + .475, L.b1 - .52, dz), dict(kind="food", label="外卖碗"))
     daily.bagged_bowl(m, at(lx + .475, L.b1 - .52, dz) @ rot("Z", 20))
+    m.done()
+    m = Mesh("Tray_Mint", (lx + .505, L.b1 - .70, dz), dict(kind="box", label="小方盒"))
     daily.small_tray(m, at(lx + .505, L.b1 - .70, dz) @ rot("Z", 8))
+    m.done()
+    m = Mesh("Bottle_Big", (lx + .30, L.b1 - 1.42, dz), dict(kind="bottle", label="大水瓶"))
+    stuff.bottle(m, lx + .30, L.b1 - 1.42, dz, "white", "label_white", .30, .043)
+    m.done()
+    m = Mesh("Desk_Items_Left")
     with m.under(at(lx + .46, L.b1 - 1.09, dz) @ rot("Z", 88)):
         m.prism(rrect(.42, .27, .055, 6), .0032, "deskmat", 0, True)
         m.tube([(p[0], p[1], .0018) for p in rrect(.42, .27, .055, 6)], .0018, "webbing", 5, closed=True)
     m.cyl((fx - .22, L.b1 - .325, dz + .0045), (fx - .10, L.b1 - .300, dz + .0045), .0045, "black", 10)
-    stuff.bottle(m, lx + .30, L.b1 - 1.42, dz, "white", "label_white", .30, .043)
     papers(m, at(lx + .36, L.b1 - 1.70, dz) @ rot("Z", 84), 3, 5)
     m.done()
 

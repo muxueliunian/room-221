@@ -16,6 +16,7 @@ ap.add_argument("--stats", action="store_true", help="列出每个物体的三�
 ap.add_argument("--samples", type=int, default=192)
 ap.add_argument("--size", type=int, default=2048)
 ap.add_argument("--only", default="", help="只烘焙指定图集：room,small,wet")
+ap.add_argument("--skip-light", action="store_true", help="不重新烘焙，沿用上次的光照，只重新导出模型和贴图")
 ap.add_argument("--work", default=os.path.join(HERE, ".work"))
 ap.add_argument("--out", default=None, help="中间结果目录，默认是 --work 下的 web")
 a = ap.parse_args()

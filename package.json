@@ -12,6 +12,7 @@
     "bake": "node scripts/bake.mjs"
   },
   "dependencies": {
+    "cannon-es": "^0.20.0",
     "three": "^0.188.0"
   },
   "devDependencies": {

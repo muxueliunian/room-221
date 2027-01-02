@@ -1,5 +1,4 @@
 """材质表。tex 的尺寸单位是米（宽, 高, 偏移x, 偏移y）。"""
-import json
 import os
 import bpy
 
@@ -15,19 +14,19 @@ def table(D):
     b0 = ent
     return dict(
         # 名称: (颜色, 粗糙度, 金属度, 贴图, 贴图尺寸)
-        wall=((255, 255, 255), .92, 0, "plaster", (2, 2)),
-        ceiling=((250, 250, 250), .95, 0, "plaster", (2, 2)),
-        floor=((250, 250, 252), .16, 0, "floor_tile", (t, t, 0, oy)),
-        floor_passage=((255, 255, 255), .2, 0, "floor_tile_passage", (t, t, 0, ent + .02)),
+        wall=((255, 255, 255), .86, 0, "M_wall_c", None),
+        ceiling=((254, 254, 255), .9, 0, "M_wall_c", None),
+        floor=((255, 255, 255), .13, 0, "floor_tile", (3 * t, 3 * t, 0, oy)),
+        floor_passage=((254, 253, 255), .15, 0, "floor_tile_passage", (3 * t, 3 * t, 0, ent + .02)),
         skirting=((176, 158, 130), .3, 0, None, None),
-        dado=((255, 255, 255), .25, 0, "dado_tile", (.6, .3)),
+        dado=((214, 216, 217), .20, 0, "dado_tile", (1.2, .6)),
         terrazzo=((255, 255, 255), .28, 0, "terrazzo", (ft, ft)),
-        white_tile=((255, 255, 255), .3, 0, "small_white_tile", (.3, .3)),
-        tile_blue=((255, 255, 255), .32, 0, "tile_blue", (bw, bh)),
-        tile_yellow=((255, 255, 255), .32, 0, "tile_yellow", (bw, bh, b0 + .2, 0)),
+        white_tile=((233, 234, 235), .22, 0, "small_white_tile", (.3, .3)),
+        tile_blue=((88, 128, 176), .22, 0, "tile_blue", (bw * 2, bh * 2)),
+        tile_yellow=((198, 160, 72), .22, 0, "tile_yellow", (bw * 2, bh * 2, b0 + .2, 0)),
         white_frame=((232, 234, 235), .4, 0, None, None),
         cream_frame=((214, 204, 184), .4, .1, None, None),
-        steel=((70, 77, 84), .42, .25, None, None),
+        steel=((255, 255, 255), .41, .12, "M_steel_c", None),
         chrome=((196, 198, 200), .22, .9, None, None),
         alu=((186, 188, 190), .35, .6, None, None),
         grey_leg=((150, 148, 146), .5, .2, None, None),
@@ -116,10 +115,10 @@ def table(D):
         book_red=((184, 52, 52), .6, 0, None, None),
         book_blue=((90, 130, 186), .6, 0, None, None),
         book_yellow=((222, 190, 104), .6, 0, None, None),
-        laminate=((255, 255, 255), .5, 0, "laminate", (1, 1)),
-        door_wood=((255, 255, 255), .5, 0, "door_wood", (1, 1)),
-        planks=((255, 255, 255), .85, 0, "planks", (1, .45)),
-        light_wood=((255, 255, 255), .55, 0, "light_wood", (.6, .6)),
+        laminate=((255, 255, 255), .44, 0, "M_laminate_c", None),
+        door_wood=((255, 255, 255), .48, 0, "M_doorwood_c", None),
+        planks=((255, 255, 255), .78, 0, "M_planks_c", None),
+        light_wood=((255, 255, 255), .56, 0, "M_lightwood_c", None),
         stripes=((255, 255, 255), .98, 0, "stripes", (.3, .6)),
         plaid_blanket=((255, 255, 255), .98, 0, "plaid_blanket", (.5, .5)),
         sheet_teal=((255, 255, 255), .95, 0, "sheet_teal", (.8, .8)),
@@ -128,7 +127,7 @@ def table(D):
         mousepad=((255, 255, 255), .9, 0, "mousepad", (.6, .6)),
         notice=((255, 255, 255), .9, 0, "notice", (1, 1)),
         granite=((255, 255, 255), .6, 0, "granite", (.25, .25)),
-        cardboard=((255, 255, 255), .9, 0, "cardboard", (.5, .5)),
+        cardboard=((255, 255, 255), .86, 0, "M_card_c", None),
         perforated=((255, 255, 255), .5, .3, "perforated", (.1, .1)),
         screen=((255, 255, 255), .3, 0, "screen", (1, 1)),
         foliage=((255, 255, 255), 1, 0, "foliage", (1, 1)),
@@ -139,7 +138,7 @@ def table(D):
         dark_glass=((26, 32, 38), .1, 0, None, None),
         water_bottle=((214, 226, 230), .1, 0, None, None),
         # 新照片里的东西
-        bamboo=((255, 255, 255), .46, 0, "bamboo", (.128, .128)),
+        bamboo=((255, 255, 255), .44, 0, "M_bamboo_c", None),
         mat_edge=((186, 160, 62), .8, 0, None, None),
         charcoal=((62, 63, 66), .97, 0, None, None),
         white_cloth=((226, 226, 224), .95, 0, None, None),
@@ -164,7 +163,7 @@ def table(D):
         # 点名重做的外卖碗、矿泉水
         bowl_guochao=((255, 255, 255), .38, 0, "bowl_guochao", (1, 1)),
         bowl_seam=((206, 44, 46), .4, 0, None, None),
-        kraft=((214, 186, 146), .75, 0, None, None),
+        kraft=((214, 186, 146), .78, 0, None, None),
         soup=((172, 128, 70), .12, 0, None, None),
         noodle=((232, 206, 150), .4, 0, None, None),
         chili=((176, 48, 20), .1, 0, None, None),
@@ -179,7 +178,7 @@ def table(D):
         cola=((44, 18, 12), .1, 0, None, None),
         suitcase_silver=((142, 146, 146), .30, .65, None, None),
         suitcase_plum=((64, 61, 72), .42, .1, None, None),
-        eva_crackle=((255, 255, 255), .75, 0, "eva_crackle", (.055, .055)),
+        eva_crackle=((255, 255, 255), .66, 0, "M_crackle_c", None),
         check_pink=((255, 255, 255), .95, 0, "check_pink", (.12, .12)),
         check_yellow=((255, 255, 255), .95, 0, "check_yellow", (.12, .12)),
         floral_peach=((255, 255, 255), .95, 0, "floral_peach", (.50, .50)),
@@ -189,48 +188,50 @@ def table(D):
     )
 
 
-# 细节：材质 -> (法线图, 平铺尺寸米, 强度)。没有写的用 n_smooth。
-DETAIL = {}
+# 表面：材质 -> (大图, 大图强度, 细图, 细图强度)。图见 surfaces.py，平铺尺寸是每张图自带的真实尺寸。没有写的按光面塑料处理。
+SURF = {}
 for names, d in {
-    "wall ceiling": ("n_plaster", .9, .5),
-    "steel weld grey_leg white_frame cream_frame dark_grey": ("n_powder", .035, .22),
-    "steel_tread": ("n_tread", .06, 1.0),
-    "curtain canopy night navy grey_cloth duvet plaid_blue sheet_teal pillow_cream cushion_pink": ("n_weave", .035, .7),
-    "stripes towel_blue fluff mat_pile": ("n_terry", .045, 1.9),
-    "khaki": ("n_cloth", .14, .8),
-    "plaid_blanket hoodie sweater shoe_knit shoe_mesh": ("n_knit", .035, .9),
-    "jacket": ("n_cloth", .16, .8),
-    "jacket_trim": ("n_rib", .04, .9),
-    "bag_film": ("n_wrinkle", .12, .9),
-    "tent_gauze": ("n_weave", .012, .5),
-    "laminate door_wood light_wood planks": ("n_wood", .5, .5),
-    "shoe_white shoe_black": ("n_leather", .05, .45),
-    "chair_blue suitcase": ("n_powder", .05, .35),
-    "cardboard carton_print": ("n_wood", .25, .4),
-    "bamboo": ("n_bamboo", .064, .8),
-    "eva_crackle": ("n_crackle", .055, 1.6),
-    "net_black": ("n_net", .030, 1.0),
-    "leather_black": ("n_leather", .045, .5),
-    "quilt_film": ("n_wrinkle", .34, .55),
-    "bag_red bag_green wrap_blue": ("n_crumple", .15, .9),
-    "bottle_deep": ("n_crumple", .10, .6),
-    "white_cloth check_pink check_yellow floral_peach umbrella deskmat webbing mat_edge": ("n_weave", .030, .7),
-    "pack": ("n_weave", .014, .55),
-    "cloth_black charcoal": ("n_weave", .020, .75),
-    "olive pants_grey": ("n_twill", .030, .8),
-    "suitcase_silver suitcase_plum chair_black": ("n_powder", .05, .3),
+    "wall ceiling": ("M_wall", 1, "m_plaster", 1),
+    "laminate": ("M_laminate", 1, "m_wood", 1),
+    "door_wood": ("M_doorwood", 1, "m_wood", 1),
+    "light_wood": ("M_lightwood", 1, "m_wood", .8),
+    "planks": ("M_planks", 1, "m_wood", 1),
+    "bamboo": ("M_bamboo", 1, "m_paper", .5),
+    "cardboard": ("M_card", 1, "m_paper", 1),
+    "carton_print kraft": ("M_wear", .5, "m_paper", 1),
+    "eva_crackle": ("M_crackle", 1, "m_foam", .7),
+    "floor floor_passage": ("M_stone", 1, "m_glaze", .7),
+    "terrazzo": ("M_terrazzo", 1, "m_glaze", .7),
+    "dado white_tile tile_blue tile_yellow ceramic": ("M_wear", .7, "m_glaze", 1),
+    "steel": ("M_steel", 1, "m_powder", 1),
+    "weld grey_leg white_frame cream_frame dark_grey rack_black perforated skirting": ("M_wear", 1, "m_powder", .8),
+    "steel_tread": ("M_wear", 1, "m_tread", 1),
+    "chrome alu bolt zipper gold suitcase_silver": ("M_wear", 1, "m_brushed", 1),
+    "chair_blue chair_black suitcase suitcase_plum keycap_white keycap_blue keycap_orange keycap_dark black edge_band zip_teeth umbrella_grip mint bucket_blue": ("M_wear", 1, "m_grain", .8),
+    "leather_black pu_soft shoe_white shoe_black book_red book_blue book_teal": ("M_wear", .8, "m_leather", .7),
+    "plaid_blue sheet_teal duvet pillow_cream cushion_pink check_pink check_yellow floral_peach white_cloth navy night canopy grey_cloth cloth_black": ("M_cloth", 1, "m_cotton", .8),
+    "jacket umbrella tent_gauze deskmat mousepad": ("M_cloth", .6, "m_cotton", .6),
+    "curtain": ("M_cloth", .7, "m_linen", .9),
+    "khaki olive pants_grey": ("M_cloth", 1, "m_twill", .9),
+    "pack": ("M_cloth", .6, "m_nylon", .9),
+    "webbing mat_edge lace": ("M_cloth", .3, "m_web", .9),
+    "jacket_trim": ("M_cloth", .6, "m_rib", .9),
+    "stripes towel_blue": ("M_cloth", .5, "m_terry", .55),
+    "plaid_blanket fluff mat_pile charcoal mop_navy mop_white bristle bristle_grey": ("M_cloth", .7, "m_fleece", .8),
+    "hoodie sweater shoe_knit shoe_mesh lining": ("M_cloth", .7, "m_knit", .6),
+    "net_black": ("M_cloth", .2, "m_net", .8),
+    "bag_film bag_red bag_green wrap_blue bottle_deep quilt_film": ("M_film", 1, "m_glaze", .5),
+    "rubber sole eva": ("M_wear", 1, "m_foam", 1),
+    "paper page book_white book_cream book_yellow bag_dark brown notice label_red label_white label_blue bowl_guochao box_black carton_black noodle granite": ("M_wear", .4, "m_paper", .6),
+    "fan_dusty fan_wire": ("M_wear", .6, "m_dust", .8),
 }.items():
     for n in names.split():
-        DETAIL[n] = d
-_d = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
-SCAN = {}                                  # 下载过、且没关掉的扫描贴图
-for n, v in json.load(open(os.path.join(_d, "scan_textures.json"), encoding="utf-8")).items():
-    if isinstance(v, dict) and v.get("enabled", True) and os.path.exists(os.path.join(_d, ".textures", n + ".png")):
-        SCAN[n] = v
-for n, (t_, s_, k_) in list(DETAIL.items()):
-    if t_ in SCAN:
-        DETAIL[n] = (t_, SCAN[t_]["size"], round(k_ * SCAN[t_]["strength"], 3))
-SMUDGE = SCAN.get("smudge", {}).get("size", .8)
+        SURF[n] = d
+GLOSS = ("M_wear", 1, "m_grain", .25)
+surf = lambda name: SURF.get(name, GLOSS)
+# 铺砖的材质：砖宽、砖高、缝宽（米）、缝的颜色。网页按砖编号给每块取不同的石纹位置和深浅
+TILES = {"floor": (.6, .6, .0020, (116, 100, 78)), "floor_passage": (.6, .6, .0020, (116, 100, 78)), "terrazzo": (.3, .3, .0022, (150, 146, 138)), "white_tile": (.1, .1, .0022, (196, 196, 192)),
+         "tile_blue": (.6, .3, .0024, (206, 206, 198)), "tile_yellow": (.6, .3, .0024, (206, 206, 198)), "dado": (.6, .3, .0018, (186, 186, 184))}
 PLAIN = {"film_clear", "tube_light", "foliage", "leaves", "screen", "screen_game", "screen_laptop", "led_blue", "glass", "frosted", "dark_glass", "water_bottle", "water", "dust", "gasket", "mirror", "lid_glass", "cola", "film_glint", "pet_clear", "pet_line", "pet_dark", "water_top", "soup", "chili"}
 
 EMIT = {"tube_light": 14.0, "screen": 1.6, "screen_game": 2.6, "screen_laptop": 2.2, "led_blue": 3.0, "foliage": .8, "leaves": .8}
@@ -245,9 +246,12 @@ CLOTH = set("jacket jacket_trim pack khaki hoodie sweater duvet stripes towel_bl
 
 def build(D, tex_dir):
     from . import textures
-    for k in textures.DETAIL:
-        bpy.data.images.load(f"{tex_dir}/{k}.png", check_existing=True)
+    for k in textures.INFO:
+        for e in ("n", "r"):
+            im = bpy.data.images.load(f"{tex_dir}/{k}_{e}.png", check_existing=True)
+            im.colorspace_settings.name = "Non-Color"
     for name, (c, rough, metal, tex, size) in table(D).items():
+        own = tex and tex.startswith("M_")
         m = bpy.data.materials.new(name)
         m.use_nodes = True
         nt = m.node_tree
@@ -274,9 +278,15 @@ def build(D, tex_dir):
             src.image = bpy.data.images.load(f"{tex_dir}/{tex}.png", check_existing=True)
             uvn = nt.nodes.new("ShaderNodeUVMap")
             uvn.uv_map = "UVMap"
-            nt.links.new(uvn.outputs[0], src.inputs[0])
+            if own:
+                mp = nt.nodes.new("ShaderNodeMapping")
+                mp.inputs["Scale"].default_value = (1 / textures.INFO[tex[:-2]]["size"],) * 3
+                nt.links.new(uvn.outputs[0], mp.inputs[0])
+                nt.links.new(mp.outputs[0], src.inputs[0])
+            else:
+                nt.links.new(uvn.outputs[0], src.inputs[0])
+                TEX[name] = size
             nt.links.new(src.outputs["Color"], b.inputs["Base Color"])
-            TEX[name] = size
         if name in EMIT:
             b.inputs["Emission Color"].default_value = col
             b.inputs["Emission Strength"].default_value = EMIT[name]
@@ -288,7 +298,7 @@ def build(D, tex_dir):
             b.inputs["Alpha"].default_value = ALPHA[name]
             m.surface_render_method = "BLENDED"
         if name not in PLAIN:
-            detail_nodes(nt, b, src, name, col, rough, size or (1, 1))
+            detail_nodes(nt, b, src, name, col, rough, size or (1, 1), textures.INFO)
         if name in BLEND:
             m.surface_render_method = "BLENDED"
             nt.links.new(src.outputs["Alpha"], b.inputs["Alpha"])
@@ -300,18 +310,18 @@ def build(D, tex_dir):
 # 分类 -> 旧化参数。
 # macro 大块色差；dirt 缝隙里的脏；dust 朝上面的浮灰；edge 棱边磨损（颜色, 强度, 半径）；rv 粗糙度起伏；bump 低频不平
 AGE = {
-    "cloth": dict(macro=.13, dirt=.35, dust=.10, rv=.06, cavity=.55),
-    "dark": dict(macro=.035, dirt=.18, dust=.05, rv=.05, cavity=.35),
-    "steel": dict(macro=.07, dirt=.55, dust=.30, edge=((128, 126, 120), .8, .0030), rv=.30, bump=.05),
-    "plastic": dict(macro=.05, dirt=.55, dust=.22, edge=((214, 214, 210), .45, .0030), rv=.26, bump=.03),
-    "white": dict(macro=.05, dirt=.75, dust=.18, edge=((150, 142, 128), .5, .0025), rv=.24, bump=.03),
-    "wood": dict(macro=.07, dirt=.55, dust=.16, edge=((132, 112, 90), .55, .0020), rv=.22, bump=.02),
-    "wall": dict(macro=.075, dirt=.80, dust=.0, rv=.10, bump=.30, stain=.55),
-    "ceiling": dict(macro=.035, dirt=.40, dust=.0, rv=.10, bump=.30, stain=.20),
-    "tile": dict(macro=.05, dirt=.75, dust=.12, rv=.34, bump=.05, stain=.30),
-    "metal": dict(macro=.04, dirt=.65, dust=.14, rv=.75),
-    "ceramic": dict(macro=.03, dirt=.70, dust=.0, rv=.45, stain=.18),
-    "paper": dict(macro=.08, dirt=.40, dust=.10, edge=((206, 190, 164), .5, .0015), rv=.08),
+    "cloth": dict(macro=.065, dirt=.35, dust=.10, rv=.06),
+    "dark": dict(macro=.018, dirt=.18, dust=.05, rv=.05),
+    "steel": dict(macro=.035, dirt=.55, dust=.30, edge=((128, 126, 120), .8, .0030), rv=.30, bump=.05),
+    "plastic": dict(macro=.025, dirt=.55, dust=.22, edge=((214, 214, 210), .45, .0030), rv=.26, bump=.03),
+    "white": dict(macro=.025, dirt=.75, dust=.18, edge=((150, 142, 128), .5, .0025), rv=.24, bump=.03),
+    "wood": dict(macro=.035, dirt=.55, dust=.16, edge=((132, 112, 90), .55, .0020), rv=.22, bump=.02),
+    "wall": dict(macro=.037, dirt=.80, dust=.0, rv=.10, bump=.30, stain=.55),
+    "ceiling": dict(macro=.018, dirt=.40, dust=.0, rv=.10, bump=.30, stain=.20),
+    "tile": dict(macro=.025, dirt=.75, dust=.12, rv=.34, bump=.05, stain=.30),
+    "metal": dict(macro=.020, dirt=.65, dust=.14, rv=.75),
+    "ceramic": dict(macro=.015, dirt=.70, dust=.0, rv=.45, stain=.18),
+    "paper": dict(macro=.040, dirt=.40, dust=.10, edge=((206, 190, 164), .5, .0015), rv=.08),
 }
 KIND = {}
 for k_, names in {
@@ -334,9 +344,9 @@ SSS = {"chair_blue": .10, "mint": .10, "eva": .25, "green": .12, "bucket_blue": 
 DUST = S(150, 142, 130)
 
 
-def detail_nodes(nt, b, src, name, col, rough, size):
+def detail_nodes(nt, b, src, name, col, rough, size, info):
     """渲染用的节点。分两层：
-    1. 平铺细节：法线、粗糙度、磨损贴图，网页端在 world.ts 里挂同样的图；
+    1. 平铺细节：surfaces.py 的大图和细图，网页端在 surface.ts 里挂同样的图；
     2. 旧化：按世界坐标、缝隙、棱边算出来的脏、灰、掉漆，烘焙时乘进光照贴图（见 bake.py），网页不用再算。"""
     N, K = nt.nodes, nt.links
     d = bpy.data.images
@@ -388,31 +398,30 @@ def detail_nodes(nt, b, src, name, col, rough, size):
         K.new(mp.outputs[0], n.inputs["Vector"])
         return n.outputs[0]
 
-    def tex(img, scale, data=True):
+    def tex(img, scale):
         uv = node("UVMap", uv_map="UVMap")
         mp = node("Mapping")
         mp.inputs["Scale"].default_value = (size[0] / scale, size[1] / scale, 1)
         t = node("TexImage")
         t.image = d[img + ".png"]
-        if data:
-            t.image.colorspace_settings.name = "Non-Color"
         K.new(uv.outputs[0], mp.inputs[0])
         K.new(mp.outputs[0], t.inputs[0])
         return t
 
     # --- 平铺细节
-    n_, s_, k_ = DETAIL.get(name, ("n_smooth", .2, .3))
-    nmap = tex(n_, s_)
-    nm = node("NormalMap", uv_map="UVMap")
-    nm.inputs["Strength"].default_value = k_
-    K.new(nmap.outputs[0], nm.inputs["Color"])
-    base = src.outputs["Color"] if src else mix(1.0, col, tex("wear", .6, False).outputs[0], "MULTIPLY")
-    cav = a.get("cavity", 0) * (SCAN[DETAIL[name][0]]["strength"] if name in DETAIL and DETAIL[name][0] in SCAN else 1)
-    if cav:                    # 织纹凹处更暗，颜色才有线的感觉
+    M_, kM, m_, km = surf(name)
+    shade, rv, slopes = None, 0, []
+    for q, k in ((M_, kM), (m_, km)):
+        nm = node("NormalMap", uv_map="UVMap")
+        nm.inputs["Strength"].default_value = k
+        K.new(tex(q + "_n", info[q]["size"]).outputs[0], nm.inputs["Color"])
+        slopes.append(nm.outputs[0])
         sep = node("SeparateColor")
-        K.new(nmap.outputs[0], sep.inputs[0])
-        c = math_("ADD", math_("MULTIPLY", ramp(sep.outputs["Blue"], .62, 1.0), cav), 1.08 - cav)
-        base = mix(1.0, base, _grey(nt, c), "MULTIPLY")
+        K.new(tex(q + "_r", info[q]["size"]).outputs[0], sep.inputs[0])
+        v = math_("ADD", math_("MULTIPLY", math_("SUBTRACT", math_("MULTIPLY", sep.outputs["Green"], 2), info[q]["mul"]), k), 1)
+        shade = math_("MULTIPLY", shade, v) if shade else v
+        rv = math_("ADD", math_("MULTIPLY", math_("SUBTRACT", sep.outputs["Red"], info[q]["rough"]), k), rv)
+    base = mix(1.0, src.outputs["Color"] if src else col, _grey(nt, shade), "MULTIPLY")
 
     # --- 旧化
     big, mid, fine = noise(1.7), noise(9, 4, .6, (3, 7, 1)), noise(70, 3, .6, (9, 2, 5))
@@ -456,17 +465,23 @@ def detail_nodes(nt, b, src, name, col, rough, size):
         r = math_("ADD", r, math_("MULTIPLY", du, .5))
     r = math_("ADD", r, math_("MULTIPLY", grime, .22))
 
-    # 粗糙度：手印、擦痕、局部磨亮
-    sm = node("SeparateColor")
-    K.new(tex("smudge", SMUDGE).outputs[0], sm.inputs[0])
-    q = math_("ADD", math_("MULTIPLY", math_("SUBTRACT", sm.outputs["Green"], .88), 1.9), math_("MULTIPLY", math_("SUBTRACT", mid, .5), 1.5))
-    r = math_("ADD", r, math_("MULTIPLY", q, a["rv"] * max(rough, .22)))
+    # 粗糙度：贴图里的手印、擦痕，加上局部磨亮
+    r = math_("ADD", r, rv)
+    r = math_("ADD", r, math_("MULTIPLY", math_("SUBTRACT", mid, .5), 1.2 * a["rv"] * max(rough, .22)))
     n = node("Clamp")
     K.new(r, n.inputs[0])
     n.inputs["Min"].default_value = .06
     K.new(n.outputs[0], b.inputs["Roughness"])
 
-    nrm = nm.outputs[0]
+    add = node("VectorMath", operation="ADD")          # 大图和细图的起伏相加
+    sub = node("VectorMath", operation="SUBTRACT")
+    nz_ = node("VectorMath", operation="NORMALIZE")
+    K.new(slopes[0], add.inputs[0])
+    K.new(slopes[1], add.inputs[1])
+    K.new(add.outputs[0], sub.inputs[0])
+    K.new(geo.outputs["Normal"], sub.inputs[1])
+    K.new(sub.outputs[0], nz_.inputs[0])
+    nrm = nz_.outputs[0]
     if a.get("bump"):                      # 腻子不平、喷漆橘皮
         bp = node("Bump")
         bp.inputs["Strength"].default_value, bp.inputs["Distance"].default_value = a["bump"], .012
@@ -494,16 +509,22 @@ def _grey(nt, v):
 
 
 def details(D):
-    """网页用的细节表：材质名 -> 法线图、相对 UV0 的重复次数、强度。"""
+    """网页用的材质表：大图、细图和强度；uv 是贴图坐标 1.0 对应的米数；base 为真表示底色用大图自带的那张。"""
     out = {}
     for name, (c, rough, metal, tx, size) in table(D).items():
         if name in PLAIN:
             continue
-        n_, s_, k_ = DETAIL.get(name, ("n_smooth", .2, .3))
+        M_, kM, m_, km = surf(name)
         w, h = (size or (1, 1))[:2]
-        out[name] = dict(n=n_, r=[round(w / s_, 3), round(h / s_, 3)], k=k_, s=[round(w / SMUDGE, 3), round(h / SMUDGE, 3)], flat=tx is None, w=[round(w / .6, 3), round(h / .6, 3)])
+        q = dict(M=M_, kM=kM, m=m_, km=km, uv=[round(w, 4), round(h, 4)])
+        if name in TILES:
+            tw, th, g, gc = TILES[name]
+            q["tile"] = [tw, th, g, *(round(v, 4) for v in S(*gc))]
+        if name in TILES and M_ in ("M_stone", "M_terrazzo") or tx and tx.startswith("M_"):
+            q["base"] = True
         if name in CLOTH:
-            out[name]["cloth"] = True
+            q["cloth"] = True
+        out[name] = q
     return out
 
 
@@ -523,6 +544,6 @@ def for_export(D):
         b.inputs["Base Color"].default_value = (*S(*c), 1)
         out = next(n for n in nt.nodes if n.type == "OUTPUT_MATERIAL")
         nt.links.new(b.outputs[0], out.inputs["Surface"])
-        if tex:
+        if tex and not tex.startswith("M_") and name not in TILES:          # 表面材质自带的底色由网页另外加载，不塞进模型文件
             src = next(n for n in nt.nodes if n.type == "TEX_IMAGE" and n.image and os.path.basename(n.image.filepath) == f"{tex}.png")
             nt.links.new(src.outputs["Color"], b.inputs["Base Color"])
