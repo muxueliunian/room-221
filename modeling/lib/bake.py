@@ -191,6 +191,10 @@ def bake_ids(j, size):
     return np.round(a * 255).astype("i8") @ np.array([1, 256, 65536])
 
 
+def shrink_pos(pos, n):
+    return pos[::max(1, pos.shape[0] // n), ::max(1, pos.shape[0] // n)]
+
+
 def same_blur(x, ids, ok, g):
     """只在同一块岛里做的高斯模糊，横竖各一遍。x: (高, 宽, 通道)，ok 是可用的像素。返回 (加权和, 权重)"""
     acc, wt = x * ok[..., None], ok.astype("f4")
@@ -229,8 +233,20 @@ def valid(total, ids):
     return ok & (lit > .12 * cnt) & (lum > 1e-4) & (lum > .10 * top)
 
 
-def masks(good, ids):
-    """接缝附近用多大比例的岛内模糊，以及空白处该抄哪个像素"""
+def bake_pos(j, size):
+    """每个像素对应的空间位置"""
+    me = j.data
+    vi, co = np.empty(len(me.loops), "i4"), np.empty(len(me.vertices) * 3, "f4")
+    me.loops.foreach_get("vertex_index", vi)
+    me.vertices.foreach_get("co", co)
+    at = me.color_attributes.new("pos", "FLOAT_COLOR", "CORNER")
+    at.data.foreach_set("color", np.column_stack([co.reshape(-1, 3)[vi] + 20, np.ones(len(vi))]).astype("f4").ravel())
+    return bake_emit(j, size, lambda nt: ("pos",), 1)
+
+
+def masks(good, ids, pos):
+    """接缝附近用多大比例的岛内模糊，以及空白处该抄哪个像素。
+    压在别的东西底下、没有光的面抄空间里离它最近的像素：拼缝偶尔会露出它们一丝，这样看着和旁边一样亮，不会是一条黑线"""
     from scipy import ndimage as nd
     edge = (ids > 0) & ~good
     for ax in (0, 1):
@@ -239,6 +255,17 @@ def masks(good, ids):
     k = np.clip((nd.distance_transform_edt(~edge) - 4) / 6, 0, 1).astype("f4")[..., None]
     _, wt = same_blur(np.ones((*ids.shape, 1), "f4"), ids, good, GAUSS)
     near = nd.distance_transform_edt(~(wt > .02), return_distances=False, return_indices=True)
+    from scipy.spatial import cKDTree
+    f = ids.shape[0] // pos.shape[0]
+    w2, i2 = wt[::f, ::f] > .02, ids[::f, ::f] > 0
+    src, dst = np.argwhere(w2 & i2), np.argwhere(~w2 & i2)
+    if f and len(src) and len(dst):
+        _, q = cKDTree(pos[src[:, 0], src[:, 1]], balanced_tree=False, compact_nodes=False).query(pos[dst[:, 0], dst[:, 1]], workers=-1)
+        m = near[:, ::f, ::f] // f
+        m[:, dst[:, 0], dst[:, 1]] = src[q].T
+        big = m.repeat(f, 1).repeat(f, 2) * f
+        hole = ~(wt > .02) & (ids > 0)
+        near[:, hole] = big[:, hole]
     return k, near
 
 
@@ -438,7 +465,10 @@ def shrink(a, n):
     return a if k <= 1 else a[:n * k, :n * k].reshape(n, k, n, k, -1).mean((1, 3))
 
 
-def save_gray(x, path, q=88):
+GAMMA = 3.5                               # 明暗图的编码，比常见的 2.2 更照顾暗处，关灯后放大看也不会出现色块；网页 light.ts 里要一致
+
+
+def save_gray(x, path, q=90):
     Image.fromarray((np.clip(x, 0, 1) * 255 + .5).astype("uint8")).save(path, quality=q, method=6)
 
 
@@ -448,7 +478,7 @@ def save_light(a, name, out, full):
     s = float(np.percentile(L_, 99.93)) * 1.02 + 1e-6
     if not np.isfinite(s):
         raise SystemExit(f"烘焙结果不对（{name} 有坏点），已停止，网页用的文件没有改动")
-    e = lambda x: np.clip(x / s, 0, 1) ** (1 / 2.2)
+    e = lambda x: np.clip(x / s, 0, 1) ** (1 / GAMMA)
     n = L_.shape[0]
     f = os.path.join(out, f"light_{name}.webp")
     save_gray(e(L_), f)
@@ -479,6 +509,7 @@ def bake_static(L, objects, groups, a, man):
             Image.fromarray((np.clip(shrink(age, 2048) / 2, 0, 1) ** .5 * 255 + .5).astype("uint8")).save(os.path.join(a.out, f"age_{g}_2k.webp"), quality=84, method=6)
         del age
         print(f"  {g}：{len(groups[g])} 件，旧化层 {time.time() - t0:.0f} 秒", flush=True)
+        pos = bake_pos(j, min(a.size, 2048))
         raws, total = {}, np.zeros((a.size, a.size, 3), "f4")
         for name, title, k, q in LAYERS:
             t = time.time()
@@ -505,7 +536,7 @@ def bake_static(L, objects, groups, a, man):
         for n in {m for v in raws.values() for m in (v, v // 2)}:
             i2 = ids[::a.size // n, ::a.size // n]
             good = valid(shrink(total, n), i2)
-            prep[n] = (i2, good, *masks(good, i2))
+            prep[n] = (i2, good, *masks(good, i2, shrink_pos(pos, n)))
         for name, n in raws.items():
             s_ = float(np.clip(3 * math.sqrt(12 / (a.samples * next(v[3] for v in LAYERS if v[0] == name))), .8, 3))     # 采样越多，抹得越少
             wide = [math.exp(-d * d / (2 * s_ ** 2)) for d in range(-7, 8)]
@@ -537,7 +568,7 @@ def bake_move(objects, obs, a):
     x = bake_light(j, n, max(16, a.samples // 2), raw)
     denoise(raw, raw.replace("_raw", "_dn"), n)
     good = valid(x, ids)
-    x = clean(x, read_exr(raw.replace("_raw", "_dn"), n), ids, good, *masks(good, ids))
+    x = clean(x, read_exr(raw.replace("_raw", "_dn"), n), ids, good, *masks(good, ids, bake_pos(j, n)))
     x = blend_seams(j, x, n)
     age = np.where((ids > 0)[..., None], bake_age(j, n), 1)
     im = np.clip(x.mean(2, keepdims=True), 0, 1.2) * age
@@ -632,7 +663,7 @@ def bake_probes(L, objects, a, man):
         scale.append(round(s, 5))
         # 网页的排列：x 最快，其次 y（高度），再次 z（朝里），六个方向 +x -x +y -y +z -z
         w = y[:, ::-1].transpose(1, 2, 0, 3, 4)[:, :, :, [0, 1, 4, 5, 3, 2]].transpose(3, 0, 1, 2, 4)
-        blob += (np.clip(w / s, 0, 1) ** (1 / 2.2) * 255 + .5).astype("uint8").tobytes()
+        blob += (np.clip(w / s, 0, 1) ** (1 / GAMMA) * 255 + .5).astype("uint8").tobytes()
     bpy.data.objects.remove(j)
     show(objects, lambda o: True)
     import gzip
@@ -642,7 +673,7 @@ def bake_probes(L, objects, a, man):
 
 
 def run(L, objects, colliders, a):
-    if not a.only and os.path.isdir(a.out):       # 先清掉上一次的中间结果，避免新旧混在一起
+    if not a.only and not a.skip_light and os.path.isdir(a.out):       # 先清掉上一次的中间结果，避免新旧混在一起
         shutil.rmtree(a.out)
     os.makedirs(a.out, exist_ok=True)
     lighting.setup(L)

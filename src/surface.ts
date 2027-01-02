@@ -238,9 +238,15 @@ relief *= clamp( 1.0 + 0.55 * dot( nP - nG, mainDir ), 0.5, 1.6 );
 	vec3 own = vec3( 0.7071 );
 #endif
 #ifdef MOVE
-	vec3 li = probeLight( vWP + nG * 0.06, nG ) * own * own * 2.0;
 	#ifdef THIN
-		li += probeLight( vWP - nG * 0.06, - nG ) * own * own * 2.0 * 0.30;
+		// 窗帘、毛巾贴着窗和墙：往屋里挪一点取光，不然一道褶子取到窗外、一道取到屋里，亮暗会像撕开的纸
+		vec3 at = clamp( vWP, uZoneLo + 0.24, uZoneHi - 0.24 ), nT = normalize( nG * vec3( 1.0, 1.0, 0.75 ) );
+		vec3 li = mix( probeLight( at, nT ), ( probeLight( at, vec3( 0.0, 0.0, 1.0 ) ) + probeLight( at, vec3( 1.0, 0.0, 0.0 ) ) + probeLight( at, vec3( - 1.0, 0.0, 0.0 ) ) ) / 3.0, 0.35 ) * own * own * 2.0;
+	#else
+		vec3 li = probeLight( vWP + nG * 0.06, nG ) * own * own * 2.0;
+	#endif
+	#ifdef THIN
+		li += probeLight( at, - nG ) * own * own * 2.0 * 0.18;
 	#endif
 #else
 	vec3 li = own;

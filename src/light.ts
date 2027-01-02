@@ -9,6 +9,8 @@ export type Layer = (typeof LAYERS)[number];
 export const ATLASES = ['room', 'small', 'wet'] as const;
 export type Atlas = (typeof ATLASES)[number];
 const N = LAYERS.length;
+/** 明暗图的编码，和 modeling/lib/bake.py 一致 */
+const GAMMA = 3.5;
 
 const vert = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }';
 
@@ -16,15 +18,15 @@ const vert = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4( posi
 const DAY: [number, number[], number[], number[]][] = [
   [0, [0.0016, 0.0019, 0.003], [0, 0, 0], [0.012, 0.015, 0.024]],
   [4.8, [0.0016, 0.0019, 0.003], [0, 0, 0], [0.012, 0.015, 0.024]],
-  [5.8, [0.03, 0.045, 0.085], [0, 0, 0], [0.07, 0.1, 0.17]],
-  [7, [0.5, 0.52, 0.55], [0, 0, 0], [0.62, 0.66, 0.68]],
-  [9, [0.9, 0.95, 1], [0, 0, 0], [0.96, 1, 1]],
-  [14, [1, 1, 1], [0, 0, 0], [1, 1, 1]],
-  [15.5, [0.95, 0.93, 0.88], [0.55, 0.54, 0.52], [1, 0.97, 0.9]],
-  [16.8, [0.72, 0.66, 0.58], [1, 0.94, 0.86], [1, 0.88, 0.7]],
-  [17.7, [0.34, 0.29, 0.27], [0.62, 0.45, 0.31], [0.78, 0.55, 0.4]],
-  [18.3, [0.1, 0.11, 0.16], [0, 0, 0], [0.24, 0.23, 0.3]],
-  [19.2, [0.012, 0.016, 0.032], [0, 0, 0], [0.04, 0.05, 0.085]],
+  [5.8, [0.12, 0.18, 0.34], [0, 0, 0], [0.07, 0.1, 0.17]],
+  [7, [2, 2.08, 2.2], [0, 0, 0], [0.62, 0.66, 0.68]],
+  [9, [3.6, 3.8, 4], [0, 0, 0], [0.96, 1, 1]],
+  [14, [4, 4, 4], [0, 0, 0], [1, 1, 1]],
+  [15.5, [3.8, 3.72, 3.52], [0.55, 0.54, 0.52], [1, 0.97, 0.9]],
+  [16.8, [2.88, 2.64, 2.32], [1, 0.94, 0.86], [1, 0.88, 0.7]],
+  [17.7, [1.36, 1.16, 1.08], [0.62, 0.45, 0.31], [0.78, 0.55, 0.4]],
+  [18.3, [0.4, 0.44, 0.64], [0, 0, 0], [0.24, 0.23, 0.3]],
+  [19.2, [0.048, 0.064, 0.128], [0, 0, 0], [0.04, 0.05, 0.085]],
   [20, [0.0016, 0.0019, 0.003], [0, 0, 0], [0.012, 0.015, 0.024]],
   [24, [0.0016, 0.0019, 0.003], [0, 0, 0], [0.012, 0.015, 0.024]],
 ];
@@ -122,7 +124,7 @@ export class LightRig {
           uniform sampler2D tint[${N}];
           uniform vec3 w[${N}];
           void main() {
-            vec4 a = pow( texture2D( p0, vUv ), vec4( 2.2 ) ), b = pow( texture2D( p1, vUv ), vec4( 2.2 ) );
+            vec4 a = pow( texture2D( p0, vUv ), vec4( ${GAMMA} ) ), b = pow( texture2D( p1, vUv ), vec4( ${GAMMA} ) );
             vec3 s = vec3( 0.0 );
             ${LAYERS.map((_, i) => `if ( w[${i}].x + w[${i}].y + w[${i}].z > 0.0 ) s += w[${i}] * ${i < 4 ? 'a' : 'b'}.${'rgba'[i % 4]} * texture2D( tint[${i}], vUv ).rgb;`).join('\n')}
             vec3 d = texture2D( age, vUv ).rgb;
@@ -228,7 +230,7 @@ export class LightRig {
     for (const l of LAYERS) {
       const k = p.layers.indexOf(l);
       const f = new Float32Array(n * 18);
-      for (let i = 0; i < f.length; i++) f[i] = Math.pow(b[k * n * 18 + i] / 255, 2.2) * p.scale[k];
+      for (let i = 0; i < f.length; i++) f[i] = Math.pow(b[k * n * 18 + i] / 255, GAMMA) * p.scale[k];
       this.grid.push(f);
     }
     this.cube = new Float32Array(n * 18);
