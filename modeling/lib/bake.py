@@ -209,6 +209,10 @@ def same_blur(x, ids, ok, g):
 GAUSS = [math.exp(-d * d / (2 * 1.9 ** 2)) for d in range(-4, 5)]
 
 
+WIDE = [math.exp(-d * d / (2 * 3.0 ** 2)) for d in range(-7, 8)]
+SOFT = [math.exp(-d * d / 2) for d in range(-2, 3)]
+
+
 def valid(total, ids):
     """哪些像素真的采到了光。压在别的东西底下的像素各层都是黑的，它们看不见，但会从接缝边上渗出黑线，所以当成空洞"""
     lum = total.mean(2)
@@ -372,10 +376,15 @@ def joined(obs, shift=None):
     return j
 
 
-def bake_light(j, size, samples, path=None):
-    """烘一次漫反射光照，返回 (高, 宽, 3) 的浮点图，第一行在最上面"""
+def bake_light(j, size, samples, path=None, part="all"):
+    """烘一次漫反射光照，返回 (高, 宽, 3) 的浮点图，第一行在最上面。part：direct 只要直接照到的，indirect 只要反弹的"""
+    b = bpy.context.scene.render.bake
+    b.use_pass_direct, b.use_pass_indirect = part != "indirect", part != "direct"
     clamp = bpy.context.scene.cycles.sample_clamp_indirect
-    lighting.cycles(samples).cycles.sample_clamp_indirect = clamp
+    c = lighting.cycles(samples).cycles
+    c.sample_clamp_indirect = clamp
+    if part == "direct":
+        c.max_bounces = c.diffuse_bounces = c.glossy_bounces = 0          # 只算第一下，快很多
     im = bpy.data.images.new("lm", size, size, alpha=True, float_buffer=True)
     im.colorspace_settings.name = "Non-Color"
     for m in {s.material for s in j.material_slots if s.material}:
@@ -390,6 +399,24 @@ def bake_light(j, size, samples, path=None):
     im.pixels.foreach_get(a)
     bpy.data.images.remove(im)
     return a.reshape(size, size, 4)[::-1, :, :3].copy()
+
+
+def write_exr(a, path):
+    n = a.shape[0]
+    im = bpy.data.images.new("w", n, n, alpha=True, float_buffer=True)
+    im.pixels.foreach_set(np.dstack([a, np.ones((n, n), "f4")])[::-1].astype("f4").ravel())
+    im.filepath_raw, im.file_format = path, "OPEN_EXR"
+    im.save()
+    bpy.data.images.remove(im)
+
+
+def calm(x, ids):
+    """反弹光里偶尔有特别亮的单个像素，压到周围平均的几倍以内，去噪时才不会糊成一团团白斑"""
+    for _ in range(2):
+        acc, wt = same_blur(x, ids, ids > 0, WIDE)
+        m = (acc / np.maximum(wt, 1e-6)[..., None]).mean(2, keepdims=True)
+        x = x * np.minimum(1, 3 * m / np.maximum(x.mean(2, keepdims=True), 1e-9))
+    return x
 
 
 def read_exr(path, size):
@@ -461,22 +488,35 @@ def bake_static(L, objects, groups, a, man):
             if np.percentile(probe.max(2), 99.9) < lighting.FAINT[name]:      # 看最亮的千分之一：有的图集只有一面墙被照到
                 print(f"    {title}：照不到，跳过", flush=True)
                 continue
-            n = max(1024, int(a.size * k))
-            raw = os.path.join(a.work, f"lm_{g}_{name}_raw.exr")
-            x = bake_light(j, n, max(4, int(a.samples * q)), raw)
-            denoise(raw, raw.replace("_raw", "_dn"), n)
+            # 直接照到的光有清楚的影子，按原尺寸烘；反弹光很柔但噪点多，用一半尺寸、两倍采样，再在同一块面里抹匀
+            n, q = max(1024, int(a.size * k)), max(4, int(a.samples * q))
+            f = os.path.join(a.work, f"lm_{g}_{name}")
+            x = bake_light(j, n, q, f + "_raw.exr", "direct")
+            denoise(f + "_raw.exr", f + "_dn", n)
+            h = n // 2
+            y = calm(bake_light(j, h, q * 2, None, "indirect"), ids[::a.size // h, ::a.size // h])
+            write_exr(y, f + "_iraw.exr")
+            denoise(f + "_iraw.exr", f + "_idn", h)
             raws[name] = n
-            total += x if n == a.size else x.repeat(a.size // n, 0).repeat(a.size // n, 1)
+            grow = lambda z: z.repeat(a.size // z.shape[0], 0).repeat(a.size // z.shape[0], 1)
+            total += grow(x) + grow(y)
             print(f"    {title}：{n} 像素，{time.time() - t:.0f} 秒", flush=True)
-        for n in sorted(set(raws.values())):
-            f = a.size // n
-            i2 = ids[::f, ::f]
+        prep = {}
+        for n in {m for v in raws.values() for m in (v, v // 2)}:
+            i2 = ids[::a.size // n, ::a.size // n]
             good = valid(shrink(total, n), i2)
-            k, near = masks(good, i2)
-            for name in [q for q in raws if raws[q] == n]:
-                raw = os.path.join(a.work, f"lm_{g}_{name}_raw.exr")
-                x = clean(read_exr(raw, n), read_exr(raw.replace("_raw", "_dn"), n), i2, good, k, near)
-                man["layers"].setdefault(name, {})[g] = save_light(x, f"{g}_{name}", a.out, n)
+            prep[n] = (i2, good, *masks(good, i2))
+        for name, n in raws.items():
+            s_ = float(np.clip(3 * math.sqrt(12 / (a.samples * next(v[3] for v in LAYERS if v[0] == name))), .8, 3))     # 采样越多，抹得越少
+            wide = [math.exp(-d * d / (2 * s_ ** 2)) for d in range(-7, 8)]
+            f, h = os.path.join(a.work, f"lm_{g}_{name}"), n // 2
+            y = clean(read_exr(f + "_iraw.exr", h), read_exr(f + "_idn.exr", h), *prep[h])
+            acc, wt = same_blur(y, prep[h][0], prep[h][0] > 0, wide)
+            y = np.where(wt[..., None] > 1e-3, acc / np.maximum(wt, 1e-3)[..., None], y).repeat(2, 0).repeat(2, 1)
+            acc, wt = same_blur(y, prep[n][0], prep[n][0] > 0, SOFT)
+            y = np.where(wt[..., None] > 1e-3, acc / np.maximum(wt, 1e-3)[..., None], y)
+            x = clean(read_exr(f + "_raw.exr", n), read_exr(f + "_dn.exr", n), *prep[n])
+            man["layers"].setdefault(name, {})[g] = save_light((x + y).astype("f4"), f"{g}_{name}", a.out, n)
         bpy.data.objects.remove(j)
         for o in groups[g]:
             o.hide_render = False
@@ -574,7 +614,7 @@ def bake_probes(L, objects, a, man):
     from scipy import ndimage as nd
     for name, title, _, _ in LAYERS:
         lighting.layer(name)
-        x = bake_light(j, S, max(64, min(1024, a.samples * 4))).reshape(-1, 3)[:len(G) * 6].reshape(*shape, 6, 3)
+        x = bake_light(j, S, max(256, min(1024, a.samples * 4))).reshape(-1, 3)[:len(G) * 6].reshape(*shape, 6, 3)
         x = np.minimum(x, np.percentile(x, 99.9))
         ok = ~bad3
         y = np.where(ok[..., None, None], x, 0)
